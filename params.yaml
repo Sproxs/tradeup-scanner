@@ -62,3 +62,12 @@ verified:
   A9: ""
   A10: ""
   A11: ""
+
+# Spielmechanik (verifiziert, PLAN.md 2.4 / 2.1). Keine Stellschrauben — Änderung nur bei
+# geänderter Spielmechanik mit Quelle. Rarity-Leiter aufsteigend.
+n_inputs_standard: 10
+n_inputs_gold: 5
+rarity_order: [consumer, industrial, milspec, restricted, classified, covert]
+rarity_max_standard_input: classified
+rarity_gold_input: covert
+phase_variant_none: none
