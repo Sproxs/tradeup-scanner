@@ -1,0 +1,64 @@
+# Alle Zahlen der App. Änderung = Commit mit Begründung. Siehe docs/PLAN.md Anhang B.
+# Beträge in Cent. Einweg-Parameter sind markiert.
+
+roi_min: 0.10                 # harte Untergrenze 0, nicht unterschreitbar
+hitrate_min_default: 0.50     # Nutzereingabe, Default
+c_max_default: 2000           # Cent, Nutzereingabe, Default
+n_sales_min: 10
+t_max_days_way_a: 5
+repeat_divisor: 3
+epsilon_wear: 0.0001
+
+# Steam-Gebühr: stückweise, siehe PLAN.md „Definitionen". Verkäufer nennt X (Cent);
+# Käufer zahlt X + max(fee_min_cent, floor(X*fee_steam)) + max(fee_min_cent, floor(X*fee_game)).
+# Rundung (floor) ist Annahme A11 — in-game gegen einen 0,03-S- und einen 1,00-S-Verkauf prüfen.
+fee_steam: 0.05
+fee_game: 0.10
+fee_min_cent: 1
+
+steam_max_price: 180000       # Cent, A9, pessimistisch
+fx_r_initial: 0.70            # A6, pessimistisch
+p_pessimism: 0.5              # A4
+p_test_budget: 2000           # Cent, Phase 4
+
+liquidity_discount:
+  ge100: 0.00
+  ge30: 0.05
+  ge10: 0.15
+gold_extra_discount: 0.10
+
+scan_interval_min: 30
+steam_rate_limit_per_min: 20
+inspect_rate_limit_per_sec: 1
+universe_max_outcomes: 300
+universe_max_inputs: 200
+price_cache_ttl_min:
+  priceoverview: 60
+  pricehistory: 1440
+  orderhistogram: 10
+t_days_default:
+  procure: 5
+  hold: 7
+  sell: 4
+
+# Wear-Grenzen (Obergrenze exklusiv, A5)
+wear_bounds:
+  FN: [0.00, 0.07]
+  MW: [0.07, 0.15]
+  FT: [0.15, 0.38]
+  WW: [0.38, 0.45]
+  BS: [0.45, 1.00]
+
+# Verifikationsstatus Anhang A (leer = offen). Eintrag: Datum, Ergebnis, Quelle.
+verified:
+  A1: ""
+  A2: ""
+  A3: ""
+  A4: ""
+  A5: ""
+  A6: ""
+  A7: ""
+  A8: ""
+  A9: ""
+  A10: ""
+  A11: ""

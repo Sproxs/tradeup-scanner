@@ -1,0 +1,5 @@
+Lies CLAUDE.md und docs/PLAN.md, Abschnitt „Definitionen und Notation", Unterpunkt
+„Steam-Gebühr". Implementiere src/tradeup/fees.py so, dass tests/test_step01_fees.py grün
+wird. Die Werte für Gebührensätze und Mindestgebühr kommen aus params.yaml über
+tradeup.params.load(). Ändere die Tests nicht. Wenn du eine Abweichung zwischen Test und
+Plan findest, melde sie, bevor du implementierst.

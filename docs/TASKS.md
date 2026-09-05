@@ -1,0 +1,53 @@
+# TASKS — Umsetzungsschritte
+
+Reihenfolge ist verbindlich. Ein Schritt ist fertig, wenn sein Gate-Test grün ist und ein
+Commit existiert. Status: `[ ]` offen, `[x]` fertig.
+
+| # | Modul | Plan-Abschnitt | Gate-Test | Status |
+|---|---|---|---|---|
+| 1 | `fees.py` | Definitionen → Steam-Gebühr | `tests/test_step01_fees.py` (vorhanden) | [ ] |
+| 2 | `wear.py` | Definitionen → Wear-Stufen | Grenzwerte 0.07, 0.069999, 0.0699, ε | [ ] |
+| 3 | `floatcalc.py` | 2.2 | Safari Mesh; 3 reale Contracts auf 1e−5 (Fixtures nötig) | [ ] |
+| 4 | `probability.py` | 2.1 | `Fraction`, Summe exakt 1, 10er und 5er, StatTrak-Pool | [ ] |
+| 5 | `rules.py` | 2.4 | ein Testfall je Regel | [ ] |
+| 6 | `valuation.py` | Definitionen, 3.1 (sell, L, EV, ROI, HitRate) | 60/40-Beispiel aus Nutzerfluss | [ ] |
+| 7 | `schema/` | 1.1 | Import schlägt bei fehlender Float-Range fehl | [ ] |
+| 8 | `db.py` | 1.2, 1.3 | Roundtrip aller Tabellen | [ ] |
+| 9 | `steam_client.py` | 3.1, 3.4 | Fixtures; Anfragebudget je Scan wird eingehalten | [ ] |
+| 10 | `inspect_client.py` | 1.3 | Listing ohne Float bleibt unbrauchbar | [ ] |
+| 11 | `procurement.py` | 3.2 | Beispiel A: p=0.125 → 80 Käufe, churn 140 ct | [ ] |
+| 12 | `search.py` | 3.3, 3.5 | synthetisches Mini-Universum mit bekanntem Ergebnis | [ ] |
+| 13 | CLI `scan` | Nutzerfluss | End-to-End gegen Fixtures | [ ] |
+| 14 | UI | Nutzerfluss | — | [ ] |
+
+## Aufgabenprompt Schritt 1 (zum Einfügen in Claude Code)
+
+```
+Lies CLAUDE.md und docs/PLAN.md, Abschnitt „Definitionen und Notation", Unterpunkt
+„Steam-Gebühr". Implementiere src/tradeup/fees.py so, dass tests/test_step01_fees.py grün
+wird. Die Werte für Gebührensätze und Mindestgebühr kommen aus params.yaml über
+tradeup.params.load(). Ändere die Tests nicht. Wenn du eine Abweichung zwischen Test und
+Plan findest, melde sie, bevor du implementierst.
+```
+
+## Aufgabenprompt-Vorlage für alle weiteren Schritte
+
+```
+Lies CLAUDE.md und docs/PLAN.md, Abschnitt <X>. Schreibe zuerst NUR die Tests für Schritt <N>
+(tests/test_stepNN_<modul>.py) nach dem Gate in docs/TASKS.md. Keine Implementierung.
+Zeige mir die Tests.
+```
+→ Tests reviewen →
+```
+Implementiere src/tradeup/<modul>.py, bis die Tests grün sind. Ändere keine Tests.
+```
+
+## Was der Nutzer beisteuern muss (Fixtures)
+
+- `tests/fixtures/contracts_real.json`: 3 reale Contracts mit Asset-IDs, Input-Floats aus
+  Inspect-Links (als String), Output-Float (Schritt 3). Format siehe Datei-Stub.
+- `tests/fixtures/skins_snapshot.json`: Snapshot von ByMykel/CSGO-API (Schritt 7).
+- `tests/fixtures/steam_*.json`: aufgezeichnete Antworten von priceoverview,
+  pricehistory, itemordershistogram (Schritt 9).
+- `tests/fixtures/inspect_*.json`: eine aufgezeichnete Inspect-Antwort (Schritt 10).
+- Ergebnisse der In-Game-Verifikationen A3, A5, A8, A9, A10 als Kommentar in params.yaml.

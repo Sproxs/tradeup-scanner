@@ -1,0 +1,14 @@
+{
+  "_comment": "3 reale Contracts für Gate 2.5. Floats als String aus dem Inspect-Link. Mindestens ein Mischcontract.",
+  "contracts": [
+    {
+      "id": "example-1",
+      "n": 10,
+      "is_stattrak": false,
+      "inputs": [
+        {"asset_id": "0000000000", "skin_id": "ak47_safari_mesh", "collection": "...", "float": "0.069999009370803833", "min_float": "0.06", "max_float": "0.80"}
+      ],
+      "outcome": {"skin_id": "...", "min_float": "...", "max_float": "...", "float_actual": "..."}
+    }
+  ]
+}
