@@ -5,7 +5,7 @@ Commit existiert. Status: `[ ]` offen, `[x]` fertig.
 
 | # | Modul | Plan-Abschnitt | Gate-Test | Status |
 |---|---|---|---|---|
-| 1 | `fees.py` | Definitionen → Steam-Gebühr | `tests/test_step01_fees.py` (vorhanden) | [ ] |
+| 1 | `fees.py` | Definitionen → Steam-Gebühr | `tests/test_step01_fees.py` (vorhanden) | [x] |
 | 2 | `wear.py` | Definitionen → Wear-Stufen | Grenzwerte 0.07, 0.069999, 0.0699, ε | [ ] |
 | 3 | `floatcalc.py` | 2.2 | Safari Mesh; 3 reale Contracts auf 1e−5 (Fixtures nötig) | [ ] |
 | 4 | `probability.py` | 2.1 | `Fraction`, Summe exakt 1, 10er und 5er, StatTrak-Pool | [ ] |
