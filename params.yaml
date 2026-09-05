@@ -71,3 +71,6 @@ rarity_order: [consumer, industrial, milspec, restricted, classified, covert]
 rarity_max_standard_input: classified
 rarity_gold_input: covert
 phase_variant_none: none
+
+# Preisperzentil fuer sell(o) (PLAN.md 3.1: "P25", volumengewichtet ueber Stundenmediane).
+sell_price_percentile: 0.25
