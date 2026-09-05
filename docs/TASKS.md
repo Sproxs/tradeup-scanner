@@ -12,7 +12,7 @@ Commit existiert. Status: `[ ]` offen, `[x]` fertig.
 | 5 | `rules.py` | 2.4 | ein Testfall je Regel | [x] |
 | 6 | `valuation.py` | Definitionen, 3.1 (sell, L, EV, ROI, HitRate) | 60/40-Beispiel aus Nutzerfluss | [x] |
 | 7 | `schema/` | 1.1 | Import schlägt bei fehlender Float-Range fehl | [ ] |
-| 8 | `db.py` | 1.2, 1.3 | Roundtrip aller Tabellen | [ ] |
+| 8 | `db.py` | 1.2, 1.3 | Roundtrip aller Tabellen | [x] |
 | 9 | `steam_client.py` | 3.1, 3.4 | Fixtures; Anfragebudget je Scan wird eingehalten | [ ] |
 | 10 | `inspect_client.py` | 1.3 | Listing ohne Float bleibt unbrauchbar | [ ] |
 | 11 | `procurement.py` | 3.2 | Beispiel A: p=0.125 → 80 Käufe, churn 140 ct | [ ] |
