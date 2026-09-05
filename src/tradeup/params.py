@@ -18,5 +18,5 @@ def load(path: Path | None = None) -> dict[str, Any]:
     with p.open("r", encoding="utf-8") as fh:
         data = yaml.safe_load(fh)
     if not isinstance(data, dict):
-        raise ValueError(f"params.yaml ist kein Mapping: {p}")
+        raise TypeError(f"params.yaml ist kein Mapping: {p}")
     return data
