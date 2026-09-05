@@ -74,3 +74,6 @@ phase_variant_none: none
 
 # Preisperzentil fuer sell(o) (PLAN.md 3.1: "P25", volumengewichtet ueber Stundenmediane).
 sell_price_percentile: 0.25
+
+# Weg B2: Trade Protection auf CSFloat-Kaeufen in Tagen (PLAN.md 3.2, A3, pessimistisch 7 d).
+b2_trade_protection_days: 7
