@@ -16,7 +16,7 @@ Commit existiert. Status: `[ ]` offen, `[x]` fertig.
 | 9 | `steam_client.py` | 3.1, 3.4 | Fixtures; Anfragebudget je Scan wird eingehalten | [ ] |
 | 10 | `inspect_client.py` | 1.3 | Listing ohne Float bleibt unbrauchbar | [ ] |
 | 11 | `procurement.py` | 3.2 | Beispiel A: p=0.125 → 80 Käufe, churn 140 ct | [x] |
-| 12 | `search.py` | 3.3, 3.5 | synthetisches Mini-Universum mit bekanntem Ergebnis | [ ] |
+| 12 | `search.py` | 3.3, 3.5 | synthetisches Mini-Universum mit bekanntem Ergebnis ✓ (Umfang: Single-Collection-10er, non-StatTrak; 9/1, 8/2, 5er-Gold offen) | [x] |
 | 13 | CLI `scan` | Nutzerfluss | End-to-End gegen Fixtures | [ ] |
 | 14 | UI | Nutzerfluss | — | [ ] |
 

@@ -77,3 +77,6 @@ sell_price_percentile: 0.25
 
 # Weg B2: Trade Protection auf CSFloat-Kaeufen in Tagen (PLAN.md 3.2, A3, pessimistisch 7 d).
 b2_trade_protection_days: 7
+
+# Ziel-Wear-Stufen der Kandidatensuche (PLAN.md 3.3: "fuer jede Ziel-Wear w in [FN, MW]").
+target_wears: [FN, MW]
