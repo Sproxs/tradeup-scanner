@@ -21,6 +21,8 @@ Annahme mit Verifikationsschritt und pessimistischem Platzhalter.
 
 | # | Änderung |
 |---|---|
+| 20 | 3.1/1.2: `item_nameid` (für `itemordershistogram`) wird nie aus dem Seiten-HTML geparst (Steam-Beta-Listing-Seite enthält `Market_LoadOrderSpread` nicht mehr), sondern je Market-Hash-Name persistent in der DB gehalten (Tabelle `item_nameids`, einmalig ermittelt/nachgetragen). Ohne bekannte `item_nameid` ist ein Skin für `itemordershistogram` nicht abfragbar und fällt pessimistisch aus dem Universum, bis die ID nachgetragen ist. Nutzerentscheidung 06.09.2026. |
+| 21 | 3.1/1.2: Cache der Endpunkt-Antworten mit den TTLs aus `price_cache_ttl_min` liegt persistent in der DB (Tabelle `api_cache`), damit das Anfragebudget je Scan (3.4) über Scans hinweg gilt. Das 30-Tage-Fenster für `pricehistory`/`V_tag` steht als `pricehistory_window_days` in params.yaml; `appid` und Währungs-ID des Steam-Markts als `steam_appid`/`steam_currency_id`. Steam-Wallet des Nutzers läuft in EUR: „S" ist das EUR-Wallet, `r` misst CSFloat-EUR gegen Wallet-EUR (A6). |
 | 19 | 2.3: Outcomes ohne Float-Range (Vanilla-Messer) erhalten `sell(o)` ohne Wear-Stufe aus dem einen Marktpreis des Items; `outFloat_o` entfällt (`float_unknown`). Grundlage: Nutzer-Verifikation 06.09.2026. |
 
 ## Änderungsprotokoll v6 → v7
@@ -201,6 +203,8 @@ contracts: id, executed_at, n, input_asset_ids[], is_stattrak, avgNorm_predicted
            outcome_asset_id, outcome_skin_id, outFloat_predicted, outFloat_actual,
            C_in, churn_cost, revenue, roi_realised
 fx_rates:  measured_at, r, method
+item_nameids: market_hash_name, item_nameid, recorded_at, source      # v7.1 #20
+api_cache:    endpoint, key, fetched_at, body                          # v7.1 #21
 ```
 Beträge in Cent als Integer. `roi_realised = revenue / (C_in + churn_cost) − 1`.
 
