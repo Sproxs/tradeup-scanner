@@ -7,11 +7,11 @@ Commit existiert. Status: `[ ]` offen, `[x]` fertig.
 |---|---|---|---|---|
 | 1 | `fees.py` | Definitionen → Steam-Gebühr | `tests/test_step01_fees.py` (vorhanden) | [x] |
 | 2 | `wear.py` | Definitionen → Wear-Stufen | Grenzwerte 0.07, 0.069999, 0.0699, ε | [x] |
-| 3 | `floatcalc.py` | 2.2 | Safari Mesh ✓; 3 reale Contracts auf 1e−5: **offen bis Fixture** `tests/fixtures/contracts_real.json` (Test skippt bis dahin) | [x] |
+| 3 | `floatcalc.py` | 2.2 | Safari Mesh ✓; 3 reale Contracts auf 1e−5 ✓ (`contracts_real.json`, Asset-IDs noch TODO) | [x] |
 | 4 | `probability.py` | 2.1 | `Fraction`, Summe exakt 1, 10er und 5er, StatTrak-Pool | [x] |
 | 5 | `rules.py` | 2.4 | ein Testfall je Regel | [x] |
 | 6 | `valuation.py` | Definitionen, 3.1 (sell, L, EV, ROI, HitRate) | 60/40-Beispiel aus Nutzerfluss | [x] |
-| 7 | `schema/` | 1.1 | Import schlägt bei fehlender Float-Range fehl — **blockiert**: Fixture `tests/fixtures/skins_snapshot.json` fehlt | [ ] |
+| 7 | `schema/` | 1.1 | Import schlägt bei fehlender Float-Range fehl (Fixture `skins_snapshot.json` liegt vor) | [ ] |
 | 8 | `db.py` | 1.2, 1.3 | Roundtrip aller Tabellen | [x] |
 | 9 | `steam_client.py` | 3.1, 3.4 | Fixtures; Anfragebudget je Scan wird eingehalten — **blockiert**: Fixtures `tests/fixtures/steam_*.json` fehlen | [ ] |
 | 10 | `inspect_client.py` | 1.3 | Listing ohne Float bleibt unbrauchbar — **blockiert**: Fixture `tests/fixtures/inspect_*.json` fehlt | [ ] |

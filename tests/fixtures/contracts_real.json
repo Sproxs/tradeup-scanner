@@ -1,0 +1,284 @@
+{
+  "_source": "Floats und Asset-IDs: Nutzer (3 eigene Contracts, 2026-09-01). Float-Ranges: ByMykel/CSGO-API public/api/en/skins.json, abgerufen 2026-09-06 (Werte als Originaltext der Quelle). a-09 vom Nutzer am 2026-09-06 auf 0.057697568 korrigiert. Asset-IDs noch TODO.",
+  "contracts": [
+    {
+      "id": "2026-09-01-a",
+      "n": 10,
+      "is_stattrak": false,
+      "inputs": [
+        {
+          "asset_id": "TODO-a-01",
+          "skin_id": "aug_commando_company",
+          "collection": "boreal",
+          "float": "0.064573057",
+          "min_float": "0",
+          "max_float": "0.65"
+        },
+        {
+          "asset_id": "TODO-a-02",
+          "skin_id": "aug_commando_company",
+          "collection": "boreal",
+          "float": "0.068726987",
+          "min_float": "0",
+          "max_float": "0.65"
+        },
+        {
+          "asset_id": "TODO-a-03",
+          "skin_id": "aug_commando_company",
+          "collection": "boreal",
+          "float": "0.067718379",
+          "min_float": "0",
+          "max_float": "0.65"
+        },
+        {
+          "asset_id": "TODO-a-04",
+          "skin_id": "aug_commando_company",
+          "collection": "boreal",
+          "float": "0.066960946",
+          "min_float": "0",
+          "max_float": "0.65"
+        },
+        {
+          "asset_id": "TODO-a-05",
+          "skin_id": "aug_commando_company",
+          "collection": "boreal",
+          "float": "0.069355734",
+          "min_float": "0",
+          "max_float": "0.65"
+        },
+        {
+          "asset_id": "TODO-a-06",
+          "skin_id": "aug_commando_company",
+          "collection": "boreal",
+          "float": "0.057365540",
+          "min_float": "0",
+          "max_float": "0.65"
+        },
+        {
+          "asset_id": "TODO-a-07",
+          "skin_id": "aug_commando_company",
+          "collection": "boreal",
+          "float": "0.069636747",
+          "min_float": "0",
+          "max_float": "0.65"
+        },
+        {
+          "asset_id": "TODO-a-08",
+          "skin_id": "aug_commando_company",
+          "collection": "boreal",
+          "float": "0.066130169",
+          "min_float": "0",
+          "max_float": "0.65"
+        },
+        {
+          "asset_id": "TODO-a-09",
+          "skin_id": "aug_commando_company",
+          "collection": "boreal",
+          "float": "0.057697568",
+          "min_float": "0",
+          "max_float": "0.65"
+        },
+        {
+          "asset_id": "TODO-a-10",
+          "skin_id": "famas_byproduct",
+          "collection": "harlequin",
+          "float": "0.051202402",
+          "min_float": "0",
+          "max_float": "0.55"
+        }
+      ],
+      "outcome": {
+        "skin_id": "mac10_acid_hex",
+        "min_float": "0",
+        "max_float": "0.58",
+        "float_actual": "0.057881955"
+      }
+    },
+    {
+      "id": "2026-09-01-b",
+      "n": 10,
+      "is_stattrak": false,
+      "inputs": [
+        {
+          "asset_id": "TODO-b-01",
+          "skin_id": "famas_byproduct",
+          "collection": "harlequin",
+          "float": "0.048279129",
+          "min_float": "0",
+          "max_float": "0.55"
+        },
+        {
+          "asset_id": "TODO-b-02",
+          "skin_id": "famas_byproduct",
+          "collection": "harlequin",
+          "float": "0.063628078",
+          "min_float": "0",
+          "max_float": "0.55"
+        },
+        {
+          "asset_id": "TODO-b-03",
+          "skin_id": "famas_byproduct",
+          "collection": "harlequin",
+          "float": "0.060672488",
+          "min_float": "0",
+          "max_float": "0.55"
+        },
+        {
+          "asset_id": "TODO-b-04",
+          "skin_id": "famas_byproduct",
+          "collection": "harlequin",
+          "float": "0.059085473",
+          "min_float": "0",
+          "max_float": "0.55"
+        },
+        {
+          "asset_id": "TODO-b-05",
+          "skin_id": "famas_byproduct",
+          "collection": "harlequin",
+          "float": "0.063852213",
+          "min_float": "0",
+          "max_float": "0.55"
+        },
+        {
+          "asset_id": "TODO-b-06",
+          "skin_id": "famas_byproduct",
+          "collection": "harlequin",
+          "float": "0.051266082",
+          "min_float": "0",
+          "max_float": "0.55"
+        },
+        {
+          "asset_id": "TODO-b-07",
+          "skin_id": "famas_byproduct",
+          "collection": "harlequin",
+          "float": "0.054104157",
+          "min_float": "0",
+          "max_float": "0.55"
+        },
+        {
+          "asset_id": "TODO-b-08",
+          "skin_id": "famas_byproduct",
+          "collection": "harlequin",
+          "float": "0.065529466",
+          "min_float": "0",
+          "max_float": "0.55"
+        },
+        {
+          "asset_id": "TODO-b-09",
+          "skin_id": "famas_byproduct",
+          "collection": "harlequin",
+          "float": "0.053658158",
+          "min_float": "0",
+          "max_float": "0.55"
+        },
+        {
+          "asset_id": "TODO-b-10",
+          "skin_id": "famas_byproduct",
+          "collection": "harlequin",
+          "float": "0.067827918",
+          "min_float": "0",
+          "max_float": "0.55"
+        }
+      ],
+      "outcome": {
+        "skin_id": "xm1014_xoom",
+        "min_float": "0",
+        "max_float": "0.6",
+        "float_actual": "0.064134896"
+      }
+    },
+    {
+      "id": "2026-09-01-c",
+      "n": 10,
+      "is_stattrak": false,
+      "inputs": [
+        {
+          "asset_id": "TODO-c-01",
+          "skin_id": "famas_byproduct",
+          "collection": "harlequin",
+          "float": "0.057808071",
+          "min_float": "0",
+          "max_float": "0.55"
+        },
+        {
+          "asset_id": "TODO-c-02",
+          "skin_id": "famas_byproduct",
+          "collection": "harlequin",
+          "float": "0.052946810",
+          "min_float": "0",
+          "max_float": "0.55"
+        },
+        {
+          "asset_id": "TODO-c-03",
+          "skin_id": "famas_byproduct",
+          "collection": "harlequin",
+          "float": "0.062659331",
+          "min_float": "0",
+          "max_float": "0.55"
+        },
+        {
+          "asset_id": "TODO-c-04",
+          "skin_id": "famas_byproduct",
+          "collection": "harlequin",
+          "float": "0.067539841",
+          "min_float": "0",
+          "max_float": "0.55"
+        },
+        {
+          "asset_id": "TODO-c-05",
+          "skin_id": "aug_sweeper",
+          "collection": "inferno_2018",
+          "float": "0.076193839",
+          "min_float": "0",
+          "max_float": "0.6"
+        },
+        {
+          "asset_id": "TODO-c-06",
+          "skin_id": "aug_sweeper",
+          "collection": "inferno_2018",
+          "float": "0.136170551",
+          "min_float": "0",
+          "max_float": "0.6"
+        },
+        {
+          "asset_id": "TODO-c-07",
+          "skin_id": "dualberettas_silvers_pour",
+          "collection": "achroma",
+          "float": "0.295500934",
+          "min_float": "0",
+          "max_float": "0.678431"
+        },
+        {
+          "asset_id": "TODO-c-08",
+          "skin_id": "dualberettas_silvers_pour",
+          "collection": "achroma",
+          "float": "0.284828752",
+          "min_float": "0",
+          "max_float": "0.678431"
+        },
+        {
+          "asset_id": "TODO-c-09",
+          "skin_id": "xm1014_canvas_cloud",
+          "collection": "radiant",
+          "float": "0.137001589",
+          "min_float": "0",
+          "max_float": "0.6"
+        },
+        {
+          "asset_id": "TODO-c-10",
+          "skin_id": "m249_sleet",
+          "collection": "achroma",
+          "float": "0.141723797",
+          "min_float": "0",
+          "max_float": "0.7"
+        }
+      ],
+      "outcome": {
+        "skin_id": "mp7_coral_paisley",
+        "min_float": "0",
+        "max_float": "0.65",
+        "float_actual": "0.135085419"
+      }
+    }
+  ]
+}

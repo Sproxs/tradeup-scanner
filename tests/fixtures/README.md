@@ -12,3 +12,9 @@ Alle Netzwerkdaten für Tests liegen hier. Tests dürfen nie live abrufen (conft
 | `inspect_*.json` | 10 | Nutzer | Original-Antwort |
 
 Floats **immer als String** ablegen, nie als JSON-Zahl (Rundungsverlust).
+
+
+## Vorhandene Fixtures
+
+- `contracts_real.json`: 3 Contracts des Nutzers vom 2026-09-01 (a: 9/1-Misch Boreal/Harlequin, b: Single Harlequin, c: 4 Collections). Float-Ranges aus ByMykel/CSGO-API (2026-09-06). Asset-IDs noch TODO.
+- `skins_snapshot.json`: ByMykel/CSGO-API `public/api/en/skins.json`, abgerufen 2026-09-06, sha256 `7aeb9582c5f3308be78c78d2fd3681e3c469c67c0aeeeb7a9e54adb5c3be32d7`, 2126 Einträge.
