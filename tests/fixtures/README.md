@@ -9,6 +9,7 @@ Alle Netzwerkdaten für Tests liegen hier. Tests dürfen nie live abrufen (conft
 | `steam_priceoverview_*.json` | 9 | Nutzer | Original-Antwort |
 | `steam_pricehistory_*.json` | 9 | Nutzer | Original-Antwort |
 | `steam_orderhistogram_*.json` | 9 | Nutzer | Original-Antwort |
+| `*.synthetic.json` | 9 | Platzhalter dieses Repos | Format der Original-Antwort, erfundene Werte |
 | `inspect_*.json` | 10 | Nutzer | Original-Antwort |
 
 Floats **immer als String** ablegen, nie als JSON-Zahl (Rundungsverlust).
@@ -19,3 +20,20 @@ Floats **immer als String** ablegen, nie als JSON-Zahl (Rundungsverlust).
 - `contracts_real.json`: 3 Contracts des Nutzers vom 2026-09-01 (a: 9/1-Misch Boreal/Harlequin, b: Single Harlequin, c: 4 Collections). Float-Ranges aus ByMykel/CSGO-API (2026-09-06). Asset-IDs noch TODO.
 - `skins_snapshot.json`: ByMykel/CSGO-API `public/api/en/skins.json`, abgerufen 2026-09-06, sha256 `7aeb9582c5f3308be78c78d2fd3681e3c469c67c0aeeeb7a9e54adb5c3be32d7`, 2126 Einträge.
 - `steam_priceoverview_ak47_safari_mesh_ft.json`, `steam_pricehistory_ak47_safari_mesh_ft.json`: Nutzer, 2026-09-06, EUR (`currency=3`), AK-47 | Safari Mesh (Field-Tested); pricehistory eingeloggt abgerufen, 5378 Punkte bis 2026-09-06 16:00 UTC.
+
+## Synthetische Platzhalter (Schritt 9)
+
+Diese drei Dateien sind **nicht** aufgezeichnet, sondern nachgebaut. Sie tragen `.synthetic`
+im Namen und werden ersetzt, sobald der Nutzer die echte Antwort liefert; die Tests haengen
+nur an den Werten, nicht an der Herkunft.
+
+- `steam_priceoverview_notfound.synthetic.json`: Antwort auf einen unbekannten
+  Market-Hash-Name, exakt `{"success":false}`.
+- `steam_pricehistory_illiquid.synthetic.json`: 40 Tagespunkte (Jul 29 - Sep 06 2026, je
+  01:00 UTC) mit Volumen "0"/"1", Summe im 30-Tage-Fenster vor 2026-09-06T17:00Z = 5, also
+  unter `n_sales_min`. Format wie `steam_pricehistory_ak47_safari_mesh_ft.json`.
+- `steam_orderhistogram_ak47_safari_mesh_ft.synthetic.json`: `itemordershistogram` im
+  Steam-Format (`highest_buy_order`/`lowest_sell_order` als Cent-String,
+  `buy_order_graph`/`sell_order_graph` als [Preis, kumulierte Menge, Text]). Die reale
+  Struktur ist noch nicht verifiziert - sobald `steam_orderhistogram_ak47_safari_mesh_ft.json`
+  (ohne `.synthetic`) vorliegt, laufen die uebersprungenen Tests dagegen.

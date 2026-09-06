@@ -80,3 +80,10 @@ b2_trade_protection_days: 7
 
 # Ziel-Wear-Stufen der Kandidatensuche (PLAN.md 3.3: "fuer jede Ziel-Wear w in [FN, MW]").
 target_wears: [FN, MW]
+
+# Steam-Market-API (PLAN.md 3.1/3.4, v7.1 #21). appid 730 = CS2, currency 3 = EUR (Wallet des Nutzers).
+steam_appid: 730
+steam_currency_id: 3
+pricehistory_window_days: 30
+steam_country: DE             # Query-Parameter itemordershistogram, Konfiguration, keine Mechanik
+steam_language: german        # Query-Parameter itemordershistogram, Konfiguration, keine Mechanik

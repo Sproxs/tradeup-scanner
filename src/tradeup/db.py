@@ -24,6 +24,17 @@ Plan-Wortlaut, der hier umgesetzt wird:
     "Kein Listing ohne `float` gilt als Input-Kandidat fuer B1/B2."
     "`float` als Text der Originalquelle, Umwandlung in float64 erst in der Engine."
 
+Aenderungsprotokoll v7.1 #20 (zu 3.1/1.2): "`item_nameid` (fuer `itemordershistogram`) wird
+nie aus dem Seiten-HTML geparst ..., sondern je Market-Hash-Name persistent in der DB
+gehalten (Tabelle `item_nameids`, einmalig ermittelt/nachgetragen)."
+
+Aenderungsprotokoll v7.1 #21 (zu 3.1/1.2): "Cache der Endpunkt-Antworten mit den TTLs aus
+`price_cache_ttl_min` liegt persistent in der DB (Tabelle `api_cache`), damit das
+Anfragebudget je Scan (3.4) ueber Scans hinweg gilt."
+
+    item_nameids: market_hash_name, item_nameid, recorded_at, source
+    api_cache:    endpoint, key, fetched_at, body
+
 Dieses Modul ist die Speicherschicht und rechnet nicht. Es braucht keine Stellschraube aus
 params.yaml und hat deshalb kein `_params()` (anders als fees/wear/rules/valuation): die
 Aufzaehlungen `currency in {S,E}`, `way in {A,B1,B2}` und die beiden `purpose`-Mengen sind
@@ -68,6 +79,13 @@ Signaturen:
     list_listings(conn) -> list[Listing]       # Reihenfolge des ersten Sehens (`rowid`)
     candidate_listings(conn) -> list[Listing]  # `float IS NOT NULL AND gone_at IS NULL`
 
+    set_item_nameid(conn, market_hash_name, item_nameid, recorded_at, source) -> None
+    get_item_nameid(conn, market_hash_name) -> int | None    # unbekannt -> None (v7.1 #20)
+    put_cached(conn, endpoint, key, fetched_at, body) -> None    # Schluessel (endpoint, key)
+    get_cached(conn, endpoint, key) -> tuple[str, str] | None    # (fetched_at, body)
+        Beides Upserts; der Antworttext wird unveraendert gespeichert. Die TTL-Pruefung
+        gehoert nicht hierher (diese Schicht rechnet nicht), sondern in den Client.
+
     roi_realised_fraction(revenue, c_in, churn_cost) -> Fraction
     format_roi(value: Fraction) -> str         # `str(Fraction)`, z. B. "8/17", "0"
     parse_roi(text: str) -> Fraction           # Umkehrung
@@ -98,6 +116,13 @@ Entscheidungen, die der Plan offen laesst (pessimistisch, CLAUDE.md):
    `n` als eigenes Feld; die Contract-Regeln stehen in `rules.py` (2.4).
 7. Negative Betraege sind ein ValueError (Python-Layer) und per CHECK >= 0 im Schema
    verboten - auch fuer `listings.price`, damit jede Geldspalte dieselbe Regel hat.
+
+8. `item_nameids` und `api_cache` (v7.1 #20/#21) sind Beiwerk der Preisquelle, keine
+   Trade-Log-Tabellen: sie haben deshalb keine Dataclass, sondern nur die vier Funktionen
+   oben. `item_nameid` ist eine Steam-Id, kein Betrag: sie muss `int` und positiv sein
+   (Python-Layer meldet TypeError/ValueError, das Schema haelt zusaetzlich per CHECK
+   dagegen). `api_cache.body` ist der unveraenderte Antworttext (v7.1 #21) - er wird hier
+   nie geparst, sonst muesste die Speicherschicht das Antwortformat kennen.
 
 `fx_rates` hat im Plan keinen Schluessel; es bekommt ein `id` als Autoincrement, damit
 `get_fx_rate` einen Schluessel hat (dokumentierte Ergaenzung). `listings` hat kein `id`, der
@@ -178,8 +203,27 @@ CREATE TABLE IF NOT EXISTS listings (
     gone_at      TEXT,
     PRIMARY KEY (marketplace, listing_id)
 );
+
+CREATE TABLE IF NOT EXISTS item_nameids (
+    market_hash_name TEXT    PRIMARY KEY,
+    item_nameid      INTEGER NOT NULL CHECK (item_nameid > 0),
+    recorded_at      TEXT    NOT NULL,
+    source           TEXT    NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS api_cache (
+    endpoint   TEXT NOT NULL,
+    key        TEXT NOT NULL,
+    fetched_at TEXT NOT NULL,
+    body       TEXT NOT NULL,
+    PRIMARY KEY (endpoint, key)
+);
 """
-"""Schema aus 1.2 und 1.3; die Wertemengen des Plans stehen genau hier als CHECK."""
+"""Schema aus 1.2, 1.3 und v7.1 #20/#21; die Wertemengen des Plans stehen hier als CHECK.
+
+`connect` fuehrt das Skript bei jedem Oeffnen aus (`CREATE TABLE IF NOT EXISTS`), eine
+bestehende Datenbank bekommt die beiden neuen Tabellen also beim naechsten Verbinden.
+"""
 
 
 # --- Typpruefungen (Entscheidung 1) -------------------------------------------------------------
@@ -712,3 +756,86 @@ def parse_roi(text: str) -> Fraction:
     """Umkehrung von `format_roi`; nie ueber float."""
     _check_str(text, "roi")
     return Fraction(text)
+
+
+# --- item_nameids (v7.1 #20) --------------------------------------------------------------------
+
+def set_item_nameid(
+    conn: sqlite3.Connection,
+    market_hash_name: str,
+    item_nameid: int,
+    recorded_at: str,
+    source: str,
+) -> None:
+    """`item_nameid` je Market-Hash-Name festhalten (Upsert); nie aus HTML, immer nachgetragen.
+
+    `source` haelt fest, woher die Id stammt (v7.1 #20: "einmalig ermittelt/nachgetragen"),
+    `recorded_at` ist ISO-8601-Text wie alle Zeitstempel hier.
+    """
+    _check_str(market_hash_name, "market_hash_name")
+    _check_int(item_nameid, "item_nameid")
+    if item_nameid <= 0:
+        raise ValueError(f"item_nameid muss positiv sein, nicht {item_nameid}")
+    _check_str(recorded_at, "recorded_at")
+    _check_str(source, "source")
+    conn.execute(
+        """
+        INSERT INTO item_nameids (market_hash_name, item_nameid, recorded_at, source)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(market_hash_name) DO UPDATE SET
+            item_nameid = excluded.item_nameid,
+            recorded_at = excluded.recorded_at,
+            source = excluded.source
+        """,
+        (market_hash_name, item_nameid, recorded_at, source),
+    )
+    conn.commit()
+
+
+def get_item_nameid(conn: sqlite3.Connection, market_hash_name: str) -> int | None:
+    """Bekannte `item_nameid` oder `None` - ohne Id ist der Skin nicht abfragbar (v7.1 #20)."""
+    _check_str(market_hash_name, "market_hash_name")
+    row = _fetch_one(
+        conn,
+        "SELECT item_nameid FROM item_nameids WHERE market_hash_name = ?",
+        (market_hash_name,),
+    )
+    return None if row is None else int(row["item_nameid"])
+
+
+# --- api_cache (v7.1 #21) -----------------------------------------------------------------------
+
+def put_cached(
+    conn: sqlite3.Connection, endpoint: str, key: str, fetched_at: str, body: str
+) -> None:
+    """Antworttext unveraendert ablegen (Upsert), Schluessel `(endpoint, key)`.
+
+    Die TTL steht in `price_cache_ttl_min` und wird vom Client geprueft; diese Schicht
+    speichert nur, wann der Text geholt wurde.
+    """
+    _check_str(endpoint, "endpoint")
+    _check_str(key, "key")
+    _check_str(fetched_at, "fetched_at")
+    _check_str(body, "body")
+    conn.execute(
+        """
+        INSERT INTO api_cache (endpoint, key, fetched_at, body) VALUES (?, ?, ?, ?)
+        ON CONFLICT(endpoint, key) DO UPDATE SET
+            fetched_at = excluded.fetched_at,
+            body = excluded.body
+        """,
+        (endpoint, key, fetched_at, body),
+    )
+    conn.commit()
+
+
+def get_cached(conn: sqlite3.Connection, endpoint: str, key: str) -> tuple[str, str] | None:
+    """`(fetched_at, body)` oder `None`; ob der Eintrag frisch ist, entscheidet der Client."""
+    _check_str(endpoint, "endpoint")
+    _check_str(key, "key")
+    row = _fetch_one(
+        conn,
+        "SELECT fetched_at, body FROM api_cache WHERE endpoint = ? AND key = ?",
+        (endpoint, key),
+    )
+    return None if row is None else (str(row["fetched_at"]), str(row["body"]))

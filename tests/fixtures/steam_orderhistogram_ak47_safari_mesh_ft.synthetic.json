@@ -1,0 +1,15 @@
+{
+  "success": 1,
+  "highest_buy_order": "8",
+  "lowest_sell_order": "9",
+  "buy_order_graph": [
+    [0.08, 12, "12 Kaufauftraege fuer 0,08€ oder weniger"],
+    [0.07, 50, "50 Kaufauftraege fuer 0,07€ oder weniger"],
+    [0.06, 120, "120 Kaufauftraege fuer 0,06€ oder weniger"]
+  ],
+  "sell_order_graph": [
+    [0.09, 7, "7 Verkaufsangebote ab 0,09€"],
+    [0.10, 25, "25 Verkaufsangebote ab 0,10€"],
+    [0.11, 40, "40 Verkaufsangebote ab 0,11€"]
+  ]
+}
