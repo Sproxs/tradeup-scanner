@@ -14,7 +14,7 @@ Commit existiert. Status: `[ ]` offen, `[x]` fertig.
 | 7 | `schema/` | 1.1 | Import schlägt bei fehlender Float-Range fehl ✓ (Plan-Gate „20 Float-Ranges gegen Listings, 5 Gold-Pools in-game" ist Nutzeraufgabe, offen) | [x] |
 | 8 | `db.py` | 1.2, 1.3 | Roundtrip aller Tabellen | [x] |
 | 9 | `steam_client.py` | 3.1, 3.4 (v7.1 #20, #21) | Budget je Scan ✓, `item_nameid` nur aus DB ✓, priceoverview/pricehistory gegen reale Fixtures ✓; orderhistogram gegen reale Fixture ✓ (item_nameid 2384364 fuer AK-47 | Safari Mesh (FT)) | [x] |
-| 10 | `inspect_client.py` | 1.3 | Listing ohne Float bleibt unbrauchbar — **blockiert**: Fixture `tests/fixtures/inspect_*.json` fehlt | [ ] |
+| 10 | `inspect_client.py` | 1.3 | Listing ohne Float bleibt unbrauchbar — **blockiert**: CSFloat-Inspect-API lehnt Bots ab (429, 2026-09-06, Fixture `inspect_error_bots_not_allowed.json`); Aufloesungsweg (GC-Client / B2-only / anderer Dienst) ist Nutzerentscheidung | [ ] |
 | 11 | `procurement.py` | 3.2 | Beispiel A: p=0.125 → 80 Käufe, churn 140 ct | [x] |
 | 12 | `search.py` | 3.3, 3.5 | synthetisches Mini-Universum mit bekanntem Ergebnis ✓ (Umfang: Single-Collection-10er, non-StatTrak; 9/1, 8/2, 5er-Gold offen) | [x] |
 | 12b | `search.py` (5er-Gold-Pfad) | 2.1, 2.3 (v7.1), 3.3 | Mini-Universum mit 5er-Contract: Vanilla-Outcome mit `sell` ohne Wear, `outFloat` = `float_unknown`, Summe P exakt 1, Gold-Abschlag L; nur Paper-Trading (A1) ✓ (StatTrak-Handschuhfilter und phase_variant im Gold-Pool offen) | [x] |
