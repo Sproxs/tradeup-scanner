@@ -14,7 +14,7 @@ Commit existiert. Status: `[ ]` offen, `[x]` fertig.
 | 7 | `schema/` | 1.1 | Import schlägt bei fehlender Float-Range fehl ✓ (Plan-Gate „20 Float-Ranges gegen Listings, 5 Gold-Pools in-game" ist Nutzeraufgabe, offen) | [x] |
 | 8 | `db.py` | 1.2, 1.3 | Roundtrip aller Tabellen | [x] |
 | 9 | `steam_client.py` | 3.1, 3.4 (v7.1 #20, #21) | Budget je Scan ✓, `item_nameid` nur aus DB ✓, priceoverview/pricehistory gegen reale Fixtures ✓; orderhistogram gegen reale Fixture ✓ (item_nameid 2384364 fuer AK-47 | Safari Mesh (FT)) | [x] |
-| 10 | `steam_listings.py` (statt `inspect_client.py`) | 1.3 (v7.1 #22) | Reale Listing-Seite: 20 Listings mit Float-Originaltext, Preis/Gebühr in Cent, listingid/assetid; Listing ohne `float_value` bleibt unbrauchbar; Parse-Fehler → Seite unbrauchbar; Property-IDs aus `AssetPropertySchema`; Budget/Cache wie Schritt 9 | [ ] |
+| 10 | `steam_listings.py` (statt `inspect_client.py`) | 1.3 (v7.1 #22) | Reale Listing-Seite: 20 Listings mit Float-Originaltext, Preis/Gebühr in Cent, listingid/assetid; Listing ohne `float_value` bleibt unbrauchbar; Parse-Fehler → Seite unbrauchbar; Property-IDs aus `AssetPropertySchema`; Budget/Cache wie Schritt 9 ✓ (Filter je Wear und A8 offen) | [x] |
 | 11 | `procurement.py` | 3.2 | Beispiel A: p=0.125 → 80 Käufe, churn 140 ct | [x] |
 | 12 | `search.py` | 3.3, 3.5 | synthetisches Mini-Universum mit bekanntem Ergebnis ✓ (Umfang: Single-Collection-10er, non-StatTrak; 9/1, 8/2, 5er-Gold offen) | [x] |
 | 12b | `search.py` (5er-Gold-Pfad) | 2.1, 2.3 (v7.1), 3.3 | Mini-Universum mit 5er-Contract: Vanilla-Outcome mit `sell` ohne Wear, `outFloat` = `float_unknown`, Summe P exakt 1, Gold-Abschlag L; nur Paper-Trading (A1) ✓ (StatTrak-Handschuhfilter und phase_variant im Gold-Pool offen) | [x] |
@@ -50,5 +50,5 @@ Implementiere src/tradeup/<modul>.py, bis die Tests grün sind. Ändere keine Te
 - `tests/fixtures/skins_snapshot.json`: Snapshot von ByMykel/CSGO-API (Schritt 7).
 - `tests/fixtures/steam_*.json`: aufgezeichnete Antworten von priceoverview,
   pricehistory, itemordershistogram (Schritt 9).
-- `tests/fixtures/inspect_*.json`: eine aufgezeichnete Inspect-Antwort (Schritt 10).
+- ~~`tests/fixtures/inspect_*.json`~~ entfällt (v7.1 #22): Schritt 10 nutzt `tests/fixtures/steam_listing_page_*.html`; offen bleibt A8 (10 In-Game-Stichproben gegen `float_value`).
 - Ergebnisse der In-Game-Verifikationen A3, A5, A8, A9, A10 als Kommentar in params.yaml.

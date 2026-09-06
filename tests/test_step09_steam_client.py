@@ -344,15 +344,20 @@ def test_step09_params_have_steam_api_keys():
 
 
 def test_step09_params_have_budget_and_ttl_keys():
-    """3.4: Rate Limit und Scan-Intervall; 3.1: eine TTL je Endpunkt."""
+    """3.4: Rate Limit und Scan-Intervall; 3.1: eine TTL je Endpunkt.
+
+    v7.1 #22 ergaenzt `listings` (Listing-Seiten, Schritt 10): die TTL-Tabelle traegt
+    mindestens die drei Endpunkte aus 3.1, weitere Endpunkte spaeterer Schritte kommen dazu.
+    """
     p = params.load()
     assert int(p["steam_rate_limit_per_min"]) > 0
     assert int(p["scan_interval_min"]) > 0
-    assert set(p["price_cache_ttl_min"]) == {
+    assert {
         steam_client.ENDPOINT_PRICEOVERVIEW,
         steam_client.ENDPOINT_PRICEHISTORY,
         steam_client.ENDPOINT_ORDERHISTOGRAM,
-    }
+    } <= set(p["price_cache_ttl_min"])
+    assert all(int(v) > 0 for v in p["price_cache_ttl_min"].values())
 
 
 def test_step09_module_reads_numbers_only_from_params():

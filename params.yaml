@@ -36,6 +36,7 @@ price_cache_ttl_min:
   priceoverview: 60
   pricehistory: 1440
   orderhistogram: 10
+  listings: 10                # Listing-Seiten, v7.1 #22; wie orderhistogram
 t_days_default:
   procure: 5
   hold: 7
