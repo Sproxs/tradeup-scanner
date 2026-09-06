@@ -33,8 +33,8 @@ Vanilla-Messer (`pattern: null`) bleiben Finishes ohne Float-Range und stehen im
 `gold_pool` ihrer Kisten: sie sind reale Kisten-Outcomes, und A1 verlangt Gleichverteilung
 ueber ALLE `(model, finish)`. Sie auszuschliessen wuerde die Wahrscheinlichkeit der uebrigen
 Outcomes optimistisch erhoehen. Ihre Range bleibt `None` (`float_unknown`, nichts wird
-geschaetzt); ihr Erloes ist spaeter pessimistisch 0, bis im Plan ein Preisweg ohne Wear
-steht.
+geschaetzt); ihr Erloes kommt nach PLAN.md 2.3 (v7.1) ohne Wear-Stufe aus dem einen
+Marktpreis des Items — umgesetzt erst mit dem 5er-Pfad (TASKS.md Schritt 12b).
 """
 from __future__ import annotations
 

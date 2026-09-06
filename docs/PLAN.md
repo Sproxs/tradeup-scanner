@@ -6,7 +6,7 @@ und deren **Einzel-Gewinnchance über einer vom Nutzer gesetzten Schwelle** lieg
 Gefundene Contracts werden mit allen für die Ausführung nötigen Daten angezeigt. Das
 Handeln selbst bleibt beim Nutzer.
 
-**Stand:** 05.09.2026, Version 7 (Review-Korrekturen eingearbeitet, siehe Änderungsprotokoll)
+**Stand:** 06.09.2026, Version 7.1 (Review-Korrekturen eingearbeitet, siehe Änderungsprotokoll)
 
 **Grundhaltung:** Wo eine Größe unsicher ist, rechnet die App **pessimistisch**. Ein
 verworfener guter Contract kostet nichts; ein angezeigter schlechter kostet Geld.
@@ -16,6 +16,12 @@ Regel für dieses Dokument: Jede Zahl ist entweder (a) eine verifizierte Spielme
 Annahme mit Verifikationsschritt und pessimistischem Platzhalter.
 
 ---
+
+## Änderungsprotokoll v7 → v7.1
+
+| # | Änderung |
+|---|---|
+| 19 | 2.3: Outcomes ohne Float-Range (Vanilla-Messer) erhalten `sell(o)` ohne Wear-Stufe aus dem einen Marktpreis des Items; `outFloat_o` entfällt (`float_unknown`). Grundlage: Nutzer-Verifikation 06.09.2026. |
 
 ## Änderungsprotokoll v6 → v7
 
@@ -241,6 +247,13 @@ Filler-Suche sortiert nach `norm_i` aufsteigend, sekundär nach Preis.
 
 `outFloat_o` je Outcome → Wear → `sell(o)` für diese Wear. Preis nur pro Wear (Datenquelle
 kennt keinen Float), was Low-Float-Outputs unterschätzt. Gewollt.
+
+**Outcomes ohne Float-Range (Vanilla-Messer im Gold-Pool):** Diese Items haben keinen
+Float und genau einen Marktpreis. `sell(o)` wird ohne Wear-Stufe aus `pricehistory` bzw.
+`priceoverview` des Items bestimmt (Market-Hash-Name ohne Wear-Suffix, z. B. `★ Bayonet`);
+`outFloat_o` entfällt und wird als `float_unknown` angezeigt. Liquiditätsregel,
+`steam_max_price` und der Gold-Abschlag `L(o)` gelten unverändert. Verifiziert vom Nutzer
+am 06.09.2026 (kein Float, ein Preis).
 
 ### 2.4 Regeln (Fehler bei Verstoß)
 
