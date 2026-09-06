@@ -21,6 +21,7 @@ Annahme mit Verifikationsschritt und pessimistischem Platzhalter.
 
 | # | Änderung |
 |---|---|
+| 22 | 1.3: Float-Auflösung über die Steam-Market-Listing-Seite (Beta) statt CSFloat-Inspect-Endpoint: Die Seite `market/listings/730/<market_hash_name>` (leitet auf die Gruppen-URL `G…` weiter, `?start=&count=`) liefert ohne Login in `window.SSR.renderContext` (JSON) je Listing `listingid`, `assetid`, Preis und Gebühr in Cent (`unPrice`, `unFee`), `description.market_hash_name` sowie `asset_properties` mit Paintseed und Wear (`float_value`, Originaltext). Die CSFloat-Inspect-API lehnt Bots ab (429, 06.09.2026, Fixture `inspect_error_bots_not_allowed.json`); ein GC-Client ist nicht vorgesehen. Regeln: `float_value` wird als Originaltext übernommen (nie gerundet); Listing ohne `float_value` bleibt `float_unknown`; ein Parse-Fehler macht die gesamte Seite unbrauchbar (kein Listing der Seite ist Kandidat). Property-IDs werden aus dem in der Seite gelieferten `AssetPropertySchema` bestimmt, nicht hart kodiert. Offen: Filter je Wear-Stufe; bis dahin werden Seiten in Preisreihenfolge gelesen, Anfragebudget nach 3.4 („Listing-Seiten"), Cache-TTL `price_cache_ttl_min.listings`. Nutzerentscheidung 07.09.2026. |
 | 20 | 3.1/1.2: `item_nameid` (für `itemordershistogram`) wird nie aus dem Seiten-HTML geparst (Steam-Beta-Listing-Seite enthält `Market_LoadOrderSpread` nicht mehr), sondern je Market-Hash-Name persistent in der DB gehalten (Tabelle `item_nameids`, einmalig ermittelt/nachgetragen). Ohne bekannte `item_nameid` ist ein Skin für `itemordershistogram` nicht abfragbar und fällt pessimistisch aus dem Universum, bis die ID nachgetragen ist. Nutzerentscheidung 06.09.2026. |
 | 21 | 3.1/1.2: Cache der Endpunkt-Antworten mit den TTLs aus `price_cache_ttl_min` liegt persistent in der DB (Tabelle `api_cache`), damit das Anfragebudget je Scan (3.4) über Scans hinweg gilt. Das 30-Tage-Fenster für `pricehistory`/`V_tag` steht als `pricehistory_window_days` in params.yaml; `appid` und Währungs-ID des Steam-Markts als `steam_appid`/`steam_currency_id`. Steam-Wallet des Nutzers läuft in EUR: „S" ist das EUR-Wallet, `r` misst CSFloat-EUR gegen Wallet-EUR (A6). |
 | 19 | 2.3: Outcomes ohne Float-Range (Vanilla-Messer) erhalten `sell(o)` ohne Wear-Stufe aus dem einen Marktpreis des Items; `outFloat_o` entfällt (`float_unknown`). Grundlage: Nutzer-Verifikation 06.09.2026. |
@@ -223,6 +224,8 @@ listings: listing_id, marketplace, skin_id, price, inspect_link, float (Text, nu
 - `float` als Text der Originalquelle, Umwandlung in float64 erst in der Engine.
 - CSFloat-Listings liefern den Float direkt.
 - Rate Limit Inspect: `inspect_rate_limit_per_sec` (Default 1), Teil des Anfragebudgets (3.4).
+- **v7.1 #22:** Steam-Listings werden über das SSR-JSON der Listing-Seite aufgelöst (Beta-Market),
+  nicht über den CSFloat-Inspect-Endpoint (lehnt Bots ab). Details im Änderungsprotokoll.
 
 **Gate:** 50 Steam-Listings aufgelöst; 10 Stichproben gegen In-Game-Wert identisch (A8).
 
