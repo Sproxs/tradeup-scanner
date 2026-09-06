@@ -38,3 +38,4 @@ nur an den Werten, nicht an der Herkunft.
   Struktur ist noch nicht verifiziert - sobald `steam_orderhistogram_ak47_safari_mesh_ft.json`
   (ohne `.synthetic`) vorliegt, laufen die uebersprungenen Tests dagegen.
 - `steam_orderhistogram_ak47_safari_mesh_ft.json`: real, 2026-09-07, `itemordershistogram?country=DE&language=german&currency=3&item_nameid=2384364&two_factor=0`. Die `item_nameid` 2384364 stammt aus dem Quelltext der alten Market-Seite (`Market_LoadOrderSpread( 2384364 )`); die Beta-Seite enthaelt sie nicht mehr (PLAN v7.1 #20: ID wird in der DB gepflegt, nie aus HTML geparst). Ersetzt die synthetische Fixture fuer den Realdaten-Test; die synthetische bleibt fuer den Rechen-Test.
+- `steam_priceoverview_bayonet_vanilla.json`: real, 2026-09-07, `priceoverview` fuer `★ Bayonet` ohne Wear-Suffix (Vanilla, PLAN 2.3 v7.1), EUR.
