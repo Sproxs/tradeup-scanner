@@ -1,5 +1,5 @@
-"""Schritt 12 - Kandidatensuche. Spezifikation: docs/PLAN.md 3.3, 3.5, 3.2, 3.1, 2.1-2.4,
-0.1 und Nutzerfluss.
+"""Schritte 12/12b - Kandidatensuche. Spezifikation: docs/PLAN.md 3.3, 3.5, 3.2, 3.1,
+2.1-2.4, 2.3 in Version 7.1, 0.1, Anhang A (A1, A2) und Nutzerfluss.
 
 Plan-Wortlaut, der hier umgesetzt wird
 ======================================
@@ -29,27 +29,49 @@ fehlt, wird mit dem naechstguenstigeren Listing neu gerechnet oder faellt heraus
 (Buy Orders) gibt es keine Exklusivitaet, aber die Anzeige addiert den Durchsatzbedarf aller
 angezeigten A-Kandidaten auf demselben Skin."
 
+2.1 "Wahrscheinlichkeiten" (5er): `P(k) = Inputs aus k / 5`, `Pool(k) = gold_pool(k)`,
+`P(o in k) = P(k) / |Pool(k)|`. A1: "Gleichverteilung im Gold-Pool ueber alle
+(model, finish), keine Zwischenstufe. Bis verifiziert: 5er-Pfad nur im Paper-Trading."
+A2: "5er-Input aus Collection ohne Gold-Pool -> Engine lehnt ab."
+
 2.3 "Output-Wear und Preis je Outcome": `outFloat_o` je Outcome -> Wear -> `sell(o)` fuer
 diese Wear. Nutzerfluss: "sortiert nach EV absteigend", je Kandidat die n konkreten Inputs,
 Status "exakt"/"geplant", Outcome-Tabelle, `C_in`, `churn_cost`, `C_total`, EV, ROI,
 HitRate, `T_beschaffung` und die Markierung geteilter Listings.
 
+2.3 in Version 7.1, "Outcomes ohne Float-Range (Vanilla-Messer im Gold-Pool)": "Diese Items
+haben keinen Float und genau einen Marktpreis. `sell(o)` wird ohne Wear-Stufe aus
+`pricehistory` bzw. `priceoverview` des Items bestimmt (Market-Hash-Name ohne Wear-Suffix);
+`outFloat_o` entfaellt und wird als `float_unknown` angezeigt. Liquiditaetsregel,
+`steam_max_price` und der Gold-Abschlag `L(o)` gelten unveraendert."
+
 Umfang und Ausschluesse
 =======================
 
-Nur Single-Collection-Contracts mit `n_inputs_standard` Inputs, non-StatTrak, non-Souvenir
-(3.3 Freigabe-Reihenfolge: "Single-Collection -> 9/1 -> 8/2"). NICHT Teil dieses Moduls:
-9/1- und 8/2-Contracts, der 5er-Gold-Pfad (A1: bis zur Verifikation nur Paper-Trading),
-StatTrak- und Souvenir-Inputs. Das Modul rechnet ausschliesslich auf einem in-memory
-`Universe`, das der Aufrufer liefert: kein Netzwerk, kein DB-Zugriff (CLAUDE.md); die
-Beschaffung der Daten ist Sache der Schritte 7/9/10.
+Single-Collection-Contracts, non-StatTrak, non-Souvenir (3.3 Freigabe-Reihenfolge:
+"Single-Collection -> 9/1 -> 8/2"), in zwei Ausbaustufen:
+
+* Schritt 12: der 10er mit `n_inputs_standard` Inputs auf der Vorstufe bis
+  `rarity_max_standard_input`, Outcome-Pool = naechste Rarity-Stufe derselben Collection.
+* Schritt 12b: der 5er-Gold-Pfad mit `n_inputs_gold` Inputs der Rarity `rarity_gold_input`,
+  Outcome-Pool = `gold_pool` der Collection (2.1). Jeder solche Kandidat traegt
+  `paper_trading_only = True` (A1); `SearchRequest.include_gold` schaltet ihn ab. Der
+  Vanilla-Preisweg nach 2.3 v7.1 laeuft ueber `sell_for_gold(universe, item, None)`: ein
+  Preis ohne Wear-Stufe, `out_float` und `wear` bleiben `None` (= `float_unknown`).
+
+NICHT Teil dieses Moduls: 9/1- und 8/2-Contracts, StatTrak- und Souvenir-Inputs (und damit
+der Handschuh-Filter aus 2.1), `phase_variant` von Gold-Finishes (Plan-Luecke 1.1/2.4). Das
+Modul rechnet ausschliesslich auf einem in-memory `Universe`, das der Aufrufer liefert: kein
+Netzwerk, kein DB-Zugriff (CLAUDE.md); die Beschaffung der Daten ist Sache der Schritte
+7/9/10.
 
 Gerechnet wird ueber die bestehenden Module: Wear ueber `wear`, Float ueber `floatcalc`,
-`P(o)` ueber `probability.outcome_probabilities`, die Regeln aus 2.4 ueber
-`rules.validate_contract`, Preise/EV/ROI/HitRate ueber `valuation`, die drei Wege ueber
-`procurement`. Jede Zahl kommt aus params.yaml (`n_inputs_standard`, `target_wears`,
-`rarity_order`, `rarity_max_standard_input`, `phase_variant_none`); Vergleiche gegen 0 und 1
-sind strukturelle Grenzen (leere Menge, kein Budget, `avgNorm <= 1`), keine Parameter.
+`P(o)` ueber `probability.outcome_probabilities` (10er) bzw.
+`probability.gold_probabilities` (5er), die Regeln aus 2.4 ueber `rules.validate_contract`,
+Preise/EV/ROI/HitRate ueber `valuation`, die drei Wege ueber `procurement`. Jede Zahl kommt
+aus params.yaml (`n_inputs_standard`, `n_inputs_gold`, `target_wears`, `rarity_order`,
+`rarity_max_standard_input`, `rarity_gold_input`, `phase_variant_none`); Vergleiche gegen 0
+und 1 sind strukturelle Grenzen (leere Menge, kein Budget, `avgNorm <= 1`), keine Parameter.
 
 Geld ist Cent als `int`, Wahrscheinlichkeiten/ROI/HitRate/Abschlaege sind `Fraction`, Floats
 sind Originaltext als `str` und werden nur von `floatcalc` in float64 gewandelt (CLAUDE.md).
@@ -59,28 +81,33 @@ Signaturen
 
     Skin(skin_id, name, collection, rarity, min_float, max_float, phase_variant)
     PriceInfo(p25_cent, volume_30d, highest_buy_order_cent)   je `(skin_id, wear)`
+    GoldOutcome(item, min_float, max_float, phase_variant)    ein Finish des `gold_pool`
     SteamListing(listing_id, skin_id, price_cent, float_text)
     CsfloatListing(listing_id, skin_id, price_eur_cent_incl_fees, float_text)
     BuyOrderInfo(skin_id, order_price_cent, v_per_day)
-    Universe(skins, collections, prices, steam_listings, csfloat_listings, buy_orders, r)
-    SearchRequest(c_max_cent, hitrate_min, target_wears=None)
+    Universe(skins, collections, prices, steam_listings, csfloat_listings, buy_orders, r,
+        gold_outcomes={}, gold_prices={})
+    SearchRequest(c_max_cent, hitrate_min, target_wears=None, include_gold=True)
     CandidateInput(listing_id, marketplace, skin_id, float_text, norm, price_cent)
     CandidateOutcome(skin_id, out_float, wear, prob, sell_cent, discount,
-        effective_sell_cent)
+        effective_sell_cent, gold_item=None)
     Candidate(collection, target_wear, target_skin_id, way, status, inputs, outcomes,
         avg_norm, avg_norm_max, float_budget_per_slot, valuation, t_days,
-        shared_listing_ids)
+        shared_listing_ids, contract_type=CONTRACT_STANDARD, paper_trading_only=False)
     SearchResult(candidates, way_a_throughput_by_skin)
 
     search(universe, request) -> SearchResult
     sell_for(universe, skin_id, wear_stage) -> int
+    sell_for_gold(universe, item, wear_stage: str | None) -> int
+    gold_pool_of(universe, collection) -> tuple[GoldItem, ...]
     outcomes_of(universe, collection, rarity) -> list[Skin]
     next_rarity(rarity) -> str | None
     c_lower(universe, collection, prev_rarity, n) -> int | None
     prefilter_hitrate(universe, collection, prev_rarity, target_wear, c_lower_cent,
         hitrate_min, avg_norm_max=None) -> bool
     assign_exclusive(candidates) -> tuple[Candidate, ...]
-    MARKET_STEAM, MARKET_CSFLOAT, STATUS_EXACT, STATUS_PLANNED
+    MARKET_STEAM, MARKET_CSFLOAT, STATUS_EXACT, STATUS_PLANNED, WEAR_ANY,
+    CONTRACT_STANDARD, CONTRACT_GOLD (die beiden letzten aus `rules`)
     _params() -> dict: einziger Zugriff des Moduls auf params.yaml (analog `rules._params`);
         `rules.validate_contract` wird ueber das Modulobjekt aufgerufen, damit die
         Verdrahtung pruefbar bleibt.
@@ -148,12 +175,50 @@ Festlegungen, die der Plan offen laesst (pessimistisch bzw. deterministisch, CLA
     keinen Float behauptet, den niemand kennt.
 16. Als Vorstufe kommen nur Rarity-Stufen bis `rarity_max_standard_input` in Frage (2.4);
     die oberste Stufe der Leiter hat kein Outcome (`next_rarity` -> `None`).
+
+Festlegungen des 5er-Gold-Pfads (Schritt 12b, Test-Docstring `test_step12b_search_gold.py`)
+===========================================================================================
+
+17. Ein Outcome ohne Float-Range ist wearunabhaengig (2.3 v7.1): `sell(o)` kommt aus
+    `gold_prices[(o, None)]`, `out_float` und `wear` sind `None` (= `float_unknown`). Es gibt
+    keinen Ersatzwert und keine geratene Wear-Stufe (CLAUDE.md: nie schaetzen).
+18. Ein wearunabhaengiges Ziel wird genau einmal je Collection aufgezaehlt, nicht je
+    Ziel-Wear: `target_wear = WEAR_ANY`, `avg_norm_max = 1.0`. Die 1.0 ist kein Parameter,
+    sondern die strukturelle Obergrenze von `norm` ("Definitionen": `norm in [0, 1]`): ohne
+    Float-Range gibt es kein Float-Budget, jedes Input-Float ist zulaessig. Wuerde das Ziel
+    je Ziel-Wear aufgezaehlt, entstuenden identische Kandidaten, die sich nach 3.5
+    gegenseitig die Listings wegnehmen.
+19. `WEAR_ANY` steht nicht in `wear.ORDER`; `_sort_key` (Festlegung 10) ordnet es hinter
+    allen echten Wear-Stufen ein, damit die Reihenfolge deterministisch bleibt.
+20. Der optionale Ziel-Wear-Filter (`SearchRequest.target_wears`) kann ein wearunabhaengiges
+    Ziel nicht treffen: es hat keine Wear-Stufe. Es bleibt deshalb auch bei eingeschraenktem
+    `target_wears` in der Suche.
+21. Ein Item im `gold_pool`, zu dem `gold_outcomes` nichts weiss, bleibt in der
+    Wahrscheinlichkeit (2.1: `P(k) / |Pool(k)|` zaehlt den ganzen Pool), bekommt aber
+    `sell = 0`, `out_float = None`, `wear = None`. Pessimistisch: unbekannte Stammdaten
+    erhoehen nie den EV, verkleinern aber die Chance je Contract. Ziel ist ein solches Item
+    nie.
+22. `L(o)` kommt fuer jedes Gold-Outcome aus `valuation.liquidity_discount(volume, True)`;
+    der Gold-Zuschlag gilt fuer jedes Item des Gold-Pools, auch fuer Vanilla-Messer (3.1:
+    "Gold-Outputs zusaetzlich +0.10"). Ohne Preiseintrag ist das Volumen 0 -> `L = 1`,
+    `sell = 0`.
+23. Der Vorfilter aus 3.3 laeuft im 5er ueber den `gold_pool` statt ueber die naechste
+    Rarity-Stufe und bewertet jedes Pool-Item im schlechtesten zulaessigen Fall
+    `min(avgNorm_max, 1)`. Bei einem wearlosen Ziel ist das `avgNorm = 1.0`, also der
+    schaerfste Fall fuer die Pool-Items mit Range - konsistent mit der pessimistischen
+    Wear-Regel und der Absicht des Plans ("Prueft gegen C_lower, nicht gegen C_max").
+24. `gold_pool_of` gibt fuer eine unbekannte Collection `()` zurueck (wie `outcomes_of`);
+    abgelehnt wird ein 5er ohne Pool in `rules.validate_contract` ueber `gold_pool_missing`
+    (A2). `Candidate.target_skin_id` und `CandidateOutcome.skin_id` eines Gold-Outcomes sind
+    "<model> | <finish>"; das Item selbst steht in `CandidateOutcome.gold_item`.
+25. Die exklusive Zuordnung aus 3.5 laeuft gemeinsam ueber 10er- und 5er-Kandidaten: ein
+    Listing kann nur einmal vergeben werden, unabhaengig vom Contract-Typ.
 """
 from __future__ import annotations
 
 import math
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from fractions import Fraction
 from typing import Any
 
@@ -170,6 +235,15 @@ STATUS_EXACT = "exakt"
 
 STATUS_PLANNED = "geplant"
 """Nutzerfluss: Float-Budget je offenem Slot statt bekannter Floats (Weg A)."""
+
+CONTRACT_STANDARD = rules.CONTRACT_STANDARD
+"""Contract-Typ des 10ers (`n_inputs_standard` Inputs); Weitergabe aus `rules` (2.4)."""
+
+CONTRACT_GOLD = rules.CONTRACT_GOLD
+"""Contract-Typ des 5ers (`n_inputs_gold` Inputs); Weitergabe aus `rules` (2.4)."""
+
+WEAR_ANY = "any"
+"""Ziel-Wear eines wearunabhaengigen Ziels (Festlegung 18); keine Stufe aus `wear.ORDER`."""
 
 
 def _params() -> dict[str, Any]:
@@ -205,6 +279,22 @@ class PriceInfo:
 
 
 @dataclass(frozen=True)
+class GoldOutcome:
+    """Ein Finish des `gold_pool` nach PLAN.md 1.1; Float-Range als Originaltext der Quelle.
+
+    `min_float`/`max_float` sind `None`, wenn die Quelle keine Range nennt (Vanilla-Messer):
+    dann ist das Item wearunabhaengig und hat genau einen Marktpreis (2.3 v7.1,
+    Festlegung 17). Gegenstueck zu `schema.GoldFinish`; Adapter:
+    `schema.to_search_gold_outcomes`.
+    """
+
+    item: probability.GoldItem
+    min_float: str | None
+    max_float: str | None
+    phase_variant: str
+
+
+@dataclass(frozen=True)
 class SteamListing:
     """Steam-Listing (1.3). `float_text is None` = Float nicht aufgeloest -> nie ein Input."""
 
@@ -235,7 +325,14 @@ class BuyOrderInfo:
 
 @dataclass(frozen=True)
 class Universe:
-    """Das beobachtete Universum (3.4), vollstaendig vom Aufrufer geliefert."""
+    """Das beobachtete Universum (3.4), vollstaendig vom Aufrufer geliefert.
+
+    `gold_outcomes` sind die Stammdaten der Gold-Finishes je `(model, finish, is_glove)`,
+    `gold_prices` die Preise je `(item, wear)`; fuer ein Item ohne Float-Range ist der
+    Wear-Schluessel `None` (genau ein Preis, 2.3 v7.1). Die Pool-Zugehoerigkeit kommt aus
+    `collections[c].gold_pool` (1.1/2.1). Beide Felder sind leer vorbelegt: ein Universum
+    ohne Gold-Daten liefert dasselbe Ergebnis wie vor Schritt 12b.
+    """
 
     skins: Mapping[str, Skin]
     collections: Mapping[str, rules.CollectionInfo]
@@ -244,15 +341,24 @@ class Universe:
     csfloat_listings: tuple[CsfloatListing, ...]
     buy_orders: tuple[BuyOrderInfo, ...]
     r: Fraction
+    gold_outcomes: Mapping[probability.GoldItem, GoldOutcome] = field(default_factory=dict)
+    gold_prices: Mapping[tuple[probability.GoldItem, str | None], PriceInfo] = field(
+        default_factory=dict
+    )
 
 
 @dataclass(frozen=True)
 class SearchRequest:
-    """Eingabe des Nutzerflusses: `C_max`, `HR_min` und optional die Ziel-Wear-Stufen."""
+    """Eingabe des Nutzerflusses: `C_max`, `HR_min`, Ziel-Wears und der 5er-Schalter.
+
+    `include_gold = False` laesst den 5er-Gold-Pfad ganz aus (Nutzerfluss "nur 10er /
+    nur 5er"); der 10er bleibt davon unberuehrt.
+    """
 
     c_max_cent: int
     hitrate_min: Fraction
     target_wears: tuple[str, ...] | None = None
+    include_gold: bool = True
 
 
 @dataclass(frozen=True)
@@ -269,15 +375,22 @@ class CandidateInput:
 
 @dataclass(frozen=True)
 class CandidateOutcome:
-    """Eine Zeile der Outcome-Tabelle (2.3, Nutzerfluss)."""
+    """Eine Zeile der Outcome-Tabelle (2.3, Nutzerfluss).
+
+    `out_float` und `wear` sind `None`, wenn das Outcome keine Float-Range hat oder seine
+    Stammdaten fehlen (2.3 v7.1 `float_unknown`, Festlegungen 17/21); beide sind dann
+    zusammen `None`, nie einzeln. `gold_item` traegt bei einem 5er-Outcome den Pool-Eintrag
+    `(model, finish, is_glove)`, im 10er ist es `None`.
+    """
 
     skin_id: str
-    out_float: float
-    wear: str
+    out_float: float | None
+    wear: str | None
     prob: Fraction
     sell_cent: int
     discount: Fraction
     effective_sell_cent: int
+    gold_item: probability.GoldItem | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -286,7 +399,9 @@ class Candidate:
 
     `kw_only`, weil `target_skin_id` und `shared_listing_ids` Vorbelegungen haben, die
     Feldreihenfolge aber der Anzeige folgt. `target_skin_id` ist das Outcome, fuer das die
-    Ziel-Wear angesteuert wurde; `search` setzt es immer.
+    Ziel-Wear angesteuert wurde; `search` setzt es immer. `contract_type` ist
+    `CONTRACT_STANDARD` (10er) oder `CONTRACT_GOLD` (5er); `paper_trading_only` ist bei
+    jedem 5er `True` (A1: "Bis verifiziert: 5er-Pfad nur im Paper-Trading").
     """
 
     collection: str
@@ -302,6 +417,8 @@ class Candidate:
     valuation: valuation.Valuation
     t_days: Fraction
     shared_listing_ids: frozenset[str] = frozenset()
+    contract_type: str = CONTRACT_STANDARD
+    paper_trading_only: bool = False
 
 
 @dataclass(frozen=True)
@@ -331,7 +448,12 @@ class _Filler:
 
 @dataclass(frozen=True)
 class _Target:
-    """Ein Schleifenpunkt aus 3.3: Ziel-Wear w, Collection c, Vorstufe und Ziel-Outcome o."""
+    """Ein Schleifenpunkt aus 3.3: Ziel-Wear w, Collection c, Vorstufe und Ziel-Outcome o.
+
+    `n` ist die Zahl der Inputs dieses Contract-Typs (`n_inputs_standard` bzw.
+    `n_inputs_gold`). Im 5er ist `pool` leer und der Outcome-Pool steht in `gold_pool`
+    (2.1); `gold_target` ist der Pool-Eintrag, auf den gezielt wird.
+    """
 
     collection: str
     prev_rarity: str
@@ -340,6 +462,10 @@ class _Target:
     avg_norm_max: float
     input_skins: tuple[Skin, ...]
     pool: tuple[Skin, ...]
+    n: int
+    contract_type: str = CONTRACT_STANDARD
+    gold_pool: tuple[probability.GoldItem, ...] = ()
+    gold_target: probability.GoldItem | None = None
 
 
 @dataclass(frozen=True)
@@ -413,6 +539,70 @@ def _effective_sell_for(
     return sell_cent, discount, valuation.effective_sell(sell_cent, discount)
 
 
+def gold_pool_of(universe: Universe, collection: str) -> tuple[probability.GoldItem, ...]:
+    """`Pool(k) = gold_pool(k)` aus `collections[k]` (1.1/2.1); unbekannt -> `()` (Festl. 24).
+
+    Ein leerer Pool heisst "keine Kiste" (Map-Collection); der 5er wird dann gar nicht erst
+    aufgebaut und in `rules.validate_contract` ueber `gold_pool_missing` abgelehnt (A2).
+    """
+    info = universe.collections.get(collection)
+    return () if info is None else tuple(info.gold_pool)
+
+
+def _gold_skin_id(item: probability.GoldItem) -> str:
+    """Anzeige-Id eines Gold-Outcomes: "<model> | <finish>" (Festlegung 24)."""
+    return f"{item[0]} | {item[1]}"
+
+
+def sell_for_gold(
+    universe: Universe, item: probability.GoldItem, wear_stage: str | None
+) -> int:
+    """`sell(o)` eines Gold-Outcomes in Cent nach 3.1; `wear_stage = None` fuer Items ohne
+    Float-Range (2.3 v7.1: genau ein Preis ohne Wear-Suffix, Festlegung 17).
+
+    `net(P25)`, sonst `net(hoechste Buy Order)`, sonst 0. Die Nullregeln aus 3.1 / 0.1
+    (Volumen unter `n_sales_min`, Preis ueber `steam_max_price`) gelten unveraendert.
+    """
+    info = universe.gold_prices.get((item, wear_stage))
+    if info is None:
+        return 0
+    if info.p25_cent is not None:
+        return valuation.sell_from_p25(info.p25_cent, info.volume_30d)
+    return valuation.sell_from_buy_order(info.highest_buy_order_cent, info.volume_30d)
+
+
+def _gold_volume(
+    universe: Universe, item: probability.GoldItem, wear_stage: str | None
+) -> int:
+    """Volumen/30 d zu `(item, wear)`; ohne Preiseintrag 0 (Festlegung 22)."""
+    info = universe.gold_prices.get((item, wear_stage))
+    return 0 if info is None else info.volume_30d
+
+
+def _effective_sell_for_gold(
+    universe: Universe, item: probability.GoldItem, wear_stage: str | None
+) -> tuple[int, Fraction, int]:
+    """`(sell, L, effective_sell)` eines Gold-Outcomes; `L` immer mit Gold-Zuschlag (3.1)."""
+    sell_cent = sell_for_gold(universe, item, wear_stage)
+    discount = valuation.liquidity_discount(_gold_volume(universe, item, wear_stage), True)
+    return sell_cent, discount, valuation.effective_sell(sell_cent, discount)
+
+
+def _gold_out_float(
+    universe: Universe, item: probability.GoldItem, avg_norm: float
+) -> tuple[float | None, str | None]:
+    """`outFloat_o` und Wear-Stufe eines Gold-Outcomes (2.3).
+
+    Ohne Float-Range oder ohne Stammdaten ist beides `None` (`float_unknown`, 2.3 v7.1;
+    Festlegungen 17/21): es wird nichts geschaetzt.
+    """
+    outcome = universe.gold_outcomes.get(item)
+    if outcome is None or outcome.min_float is None or outcome.max_float is None:
+        return None, None
+    value = floatcalc.out_float(avg_norm, outcome.min_float, outcome.max_float)
+    return value, wear.wear_from_float(value)
+
+
 def _resolved_norm(float_text: str | None, skin: Skin) -> float | None:
     """`norm_i` eines Listings; ohne Float oder ausserhalb der Range `None` (Festlegung 13)."""
     if float_text is None:
@@ -478,6 +668,32 @@ def prefilter_hitrate(
         out_float = floatcalc.out_float(worst_avg_norm, outcome.min_float, outcome.max_float)
         stage_of_outcome = wear.wear_from_float(out_float)
         _, _, effective = _effective_sell_for(universe, outcome.skin_id, stage_of_outcome)
+        if effective > c_lower_cent:
+            hits += 1
+    return Fraction(hits, len(pool)) >= hitrate_min
+
+
+def _gold_prefilter_hitrate(
+    universe: Universe,
+    collection: str,
+    c_lower_cent: int,
+    hitrate_min: Fraction,
+    avg_norm_max: float,
+) -> bool:
+    """Vorfilter aus 3.3 fuer den 5er (Festlegung 23): Anteil des `gold_pool` ueber C_lower.
+
+    Der Pool ist gleichverteilt (A1), also zaehlt der Anteil der Pool-Items. Jedes Item mit
+    Float-Range wird im schlechtesten zulaessigen Fall `min(avgNorm_max, 1)` bewertet, ein
+    Item ohne Range wearlos; ein Item ohne Stammdaten oder ohne Preis zaehlt nie als Treffer.
+    """
+    pool = gold_pool_of(universe, collection)
+    if not pool:
+        return False
+    worst_avg_norm = min(avg_norm_max, 1.0)
+    hits = 0
+    for item in pool:
+        _, stage = _gold_out_float(universe, item, worst_avg_norm)
+        _, _, effective = _effective_sell_for_gold(universe, item, stage)
         if effective > c_lower_cent:
             hits += 1
     return Fraction(hits, len(pool)) >= hitrate_min
@@ -586,9 +802,42 @@ def _outcome_rows(
                 sell_cent=sell_cent,
                 discount=discount,
                 effective_sell_cent=effective,
+                gold_item=None,
             )
         )
     return tuple(rows)
+
+
+def _gold_outcome_rows(
+    universe: Universe, target: _Target, avg_norm: float
+) -> tuple[CandidateOutcome, ...]:
+    """Outcome-Tabelle eines 5ers nach 2.1/2.3 (v7.1) mit `P(o) = P(k) / |Pool(k)|`.
+
+    Der Pool ist der `gold_pool` der Input-Collection; alle Inputs stammen aus derselben
+    Collection (Single-Collection). Items ohne Float-Range oder ohne Stammdaten bekommen
+    `out_float = wear = None` und ihren wearlosen Preis (Festlegungen 17/21); `L(o)` traegt
+    immer den Gold-Zuschlag (3.1). Sortiert nach `skin_id` (Festlegung 10).
+    """
+    probabilities = probability.gold_probabilities(
+        [target.collection] * target.n, {target.collection: list(target.gold_pool)}, False
+    )
+    rows = []
+    for item in target.gold_pool:
+        out_float, stage = _gold_out_float(universe, item, avg_norm)
+        sell_cent, discount, effective = _effective_sell_for_gold(universe, item, stage)
+        rows.append(
+            CandidateOutcome(
+                skin_id=_gold_skin_id(item),
+                out_float=out_float,
+                wear=stage,
+                prob=probabilities[item],
+                sell_cent=sell_cent,
+                discount=discount,
+                effective_sell_cent=effective,
+                gold_item=item,
+            )
+        )
+    return tuple(sorted(rows, key=lambda row: row.skin_id))
 
 
 def _rule_inputs(
@@ -616,7 +865,14 @@ def _rule_inputs(
 
 
 def _rule_pool(target: _Target) -> list[rules.OutcomeItem]:
-    """Outcome-Pool fuer `rules.validate_contract` (2.4)."""
+    """Outcome-Pool fuer `rules.validate_contract` (2.4).
+
+    Beim 5er bleibt er leer: der Outcome-Pool ist laut 2.1 der `gold_pool` der
+    Input-Collection und wird nicht zusaetzlich uebergeben (`rules` lehnt das sonst mit
+    `outcome_pool_gold` ab).
+    """
+    if target.contract_type == CONTRACT_GOLD:
+        return []
     return [
         rules.OutcomeItem(
             skin_id=skin.skin_id,
@@ -629,13 +885,16 @@ def _rule_pool(target: _Target) -> list[rules.OutcomeItem]:
 
 
 def _build_candidate(
-    universe: Universe, request: SearchRequest, target: _Target, excluded: frozenset[str], n: int
+    universe: Universe, request: SearchRequest, target: _Target, excluded: frozenset[str]
 ) -> tuple[Candidate, int | None] | None:
     """Ein Schleifenpunkt aus 3.3 zu Ende gerechnet: Wege, Inputs, Bewertung, Treffer-Test.
 
-    `excluded` sind bereits vergebene Listing-IDs (3.5). Rueckgabe ist der Treffer und die
+    `excluded` sind bereits vergebene Listing-IDs (3.5). `n = target.n` ist die Zahl der
+    Inputs des Contract-Typs (10er oder 5er); die drei Wege, der Regel-Check aus 2.4 und der
+    Treffer-Test aus 0.1 laufen in beiden Faellen gleich. Rueckgabe ist der Treffer und die
     Zahl der Kaeufe bei Weg A (fuer den Durchsatz je Skin), sonst `None`.
     """
+    n = target.n
     steam = _steam_fillers(universe, target, excluded, n)
     csfloat = _csfloat_fillers(universe, target, excluded, n)
     a_options = _way_a_options(universe, target, n)
@@ -690,7 +949,10 @@ def _build_candidate(
     except rules.RuleViolation:
         return None
 
-    outcomes = _outcome_rows(universe, target, avg_norm)
+    if target.contract_type == CONTRACT_GOLD:
+        outcomes = _gold_outcome_rows(universe, target, avg_norm)
+    else:
+        outcomes = _outcome_rows(universe, target, avg_norm)
     result = valuation.evaluate(
         [
             valuation.Outcome(prob=row.prob, sell_cent=row.sell_cent, discount=row.discount)
@@ -715,6 +977,8 @@ def _build_candidate(
         valuation=result,
         t_days=chosen.t_days,
         shared_listing_ids=frozenset(),
+        contract_type=target.contract_type,
+        paper_trading_only=target.contract_type == CONTRACT_GOLD,
     )
     return candidate, purchases
 
@@ -732,13 +996,21 @@ def _listing_ids(candidate: Candidate) -> frozenset[str]:
 
 
 def _sort_key(candidate: Candidate) -> tuple[Any, ...]:
-    """Festlegung 10: EV absteigend, dann `C_total`, Collection, Ziel-Wear, Weg."""
+    """Festlegung 10: EV absteigend, dann `C_total`, Collection, Ziel-Wear, Weg.
+
+    `WEAR_ANY` steht nicht in `wear.ORDER` und wird hinter alle echten Wear-Stufen sortiert
+    (Festlegung 19), damit die Reihenfolge auch mit wearunabhaengigen Zielen deterministisch
+    bleibt.
+    """
     order = list(wear.ORDER)
+    wear_rank = (
+        order.index(candidate.target_wear) if candidate.target_wear in order else len(order)
+    )
     return (
         -candidate.valuation.ev_exact,
         candidate.valuation.c_total_cent,
         candidate.collection,
-        order.index(candidate.target_wear),
+        wear_rank,
         procurement.WAY_ORDER.index(candidate.way),
     )
 
@@ -765,17 +1037,25 @@ def assign_exclusive(candidates: Sequence[Candidate]) -> tuple[Candidate, ...]:
 # --------------------------------------------------------------------------------------
 
 
-def _targets(universe: Universe, request: SearchRequest, n: int) -> list[_Target]:
-    """Alle Schleifenpunkte aus 3.3, die C_lower, Vorfilter und `C_max` ueberstehen."""
+def _target_wears(request: SearchRequest) -> tuple[str, ...]:
+    """Ziel-Wear-Stufen der Suche: `target_wears` aus params, sonst die Wahl des Nutzers."""
     p = _params()
-    order = [str(entry) for entry in p["rarity_order"]]
-    limit = order.index(str(p["rarity_max_standard_input"]))
-    stages = order[: limit + 1]
-    wears = (
+    return (
         tuple(str(w) for w in p["target_wears"])
         if request.target_wears is None
         else tuple(request.target_wears)
     )
+
+
+def _standard_targets(
+    universe: Universe, request: SearchRequest, wears: Sequence[str]
+) -> list[_Target]:
+    """Schleifenpunkte des 10ers aus 3.3, die C_lower, Vorfilter und `C_max` ueberstehen."""
+    p = _params()
+    n = int(p["n_inputs_standard"])
+    order = [str(entry) for entry in p["rarity_order"]]
+    limit = order.index(str(p["rarity_max_standard_input"]))
+    stages = order[: limit + 1]
     collections = sorted({skin.collection for skin in universe.skins.values()})
     targets = []
     for target_wear in wears:
@@ -820,8 +1100,100 @@ def _targets(universe: Universe, request: SearchRequest, n: int) -> list[_Target
                             avg_norm_max=budget,
                             input_skins=input_skins,
                             pool=pool,
+                            n=n,
+                            contract_type=CONTRACT_STANDARD,
                         )
                     )
+    return targets
+
+
+def _gold_stages(
+    outcome: GoldOutcome | None, wears: Sequence[str]
+) -> list[tuple[str, str | None, float]]:
+    """Die Ziel-Zeilen `(target_wear, Preis-Wear, avgNorm_max)` eines Pool-Items (3.3).
+
+    Mit Float-Range wie im 10er je Ziel-Wear (`avgNorm_max` aus `target_upper(w)`); ohne
+    Range genau eine wearunabhaengige Zeile mit `WEAR_ANY`, Preis-Wear `None` und
+    `avg_norm_max = 1.0` - der strukturellen Obergrenze von `norm`, weil ohne Range kein
+    Float-Budget existiert (Festlegung 18). Ohne Stammdaten gibt es keine Ziel-Zeile
+    (Festlegung 21).
+    """
+    if outcome is None:
+        return []
+    if outcome.min_float is None or outcome.max_float is None:
+        return [(WEAR_ANY, None, 1.0)]
+    return [
+        (
+            str(target_wear),
+            str(target_wear),
+            floatcalc.avg_norm_max(
+                wear.target_upper(str(target_wear)), outcome.min_float, outcome.max_float
+            ),
+        )
+        for target_wear in wears
+    ]
+
+
+def _gold_targets(
+    universe: Universe, request: SearchRequest, wears: Sequence[str]
+) -> list[_Target]:
+    """Schleifenpunkte des 5ers aus 3.3 mit `n = n_inputs_gold` (2.1, A1/A2).
+
+    Je Collection mit nicht leerem `gold_pool`: Vorstufe `rarity_gold_input`, Pool
+    `gold_pool_of`. Ziel ist jedes Pool-Item mit bekannten Stammdaten und `sell(o) > 0` in
+    der Ziel-Wear; `C_lower`, Vorfilter und die `C_max`-Pruefung laufen wie im 10er.
+    """
+    p = _params()
+    n = int(p["n_inputs_gold"])
+    prev_rarity = str(p["rarity_gold_input"])
+    targets = []
+    for collection in sorted({skin.collection for skin in universe.skins.values()}):
+        pool = gold_pool_of(universe, collection)
+        input_skins = tuple(outcomes_of(universe, collection, prev_rarity))
+        if not pool or not input_skins:
+            continue
+        low = c_lower(universe, collection, prev_rarity, n)
+        if low is None or low > request.c_max_cent:
+            continue
+        for item in pool:
+            for target_wear, price_wear, budget in _gold_stages(
+                universe.gold_outcomes.get(item), wears
+            ):
+                if budget <= 0:
+                    continue
+                if sell_for_gold(universe, item, price_wear) <= 0:
+                    continue
+                if not _gold_prefilter_hitrate(
+                    universe, collection, low, request.hitrate_min, budget
+                ):
+                    continue
+                targets.append(
+                    _Target(
+                        collection=collection,
+                        prev_rarity=prev_rarity,
+                        target_wear=target_wear,
+                        target_skin_id=_gold_skin_id(item),
+                        avg_norm_max=budget,
+                        input_skins=input_skins,
+                        pool=(),
+                        n=n,
+                        contract_type=CONTRACT_GOLD,
+                        gold_pool=pool,
+                        gold_target=item,
+                    )
+                )
+    return targets
+
+
+def _targets(universe: Universe, request: SearchRequest) -> list[_Target]:
+    """Alle Schleifenpunkte aus 3.3: erst die 10er-Ziele, dann die 5er-Ziele (12b).
+
+    Der 5er-Pfad entfaellt ganz, wenn `request.include_gold` nicht gesetzt ist.
+    """
+    wears = _target_wears(request)
+    targets = _standard_targets(universe, request, wears)
+    if request.include_gold:
+        targets += _gold_targets(universe, request, wears)
     return targets
 
 
@@ -831,12 +1203,12 @@ def search(universe: Universe, request: SearchRequest) -> SearchResult:
     Erst wird jeder Schleifenpunkt aus 3.3 gerechnet und dem Treffer-Test aus 0.1
     unterzogen, dann werden die Listings in EV-Reihenfolge vergeben; wer ein Listing
     verliert, wird ohne die vergebenen Listings neu gerechnet (neuer Weg, neuer Treffer-Test)
-    oder faellt heraus (Festlegung 11).
+    oder faellt heraus (Festlegung 11). 10er- und 5er-Kandidaten stehen dabei in derselben
+    Reihenfolge und teilen sich denselben Listing-Vorrat (Festlegung 25).
     """
-    n = int(_params()["n_inputs_standard"])
     built = []
-    for target in _targets(universe, request, n):
-        result = _build_candidate(universe, request, target, frozenset(), n)
+    for target in _targets(universe, request):
+        result = _build_candidate(universe, request, target, frozenset())
         if result is not None:
             candidate, purchases = result
             built.append(_Built(candidate=candidate, target=target, purchases=purchases))
@@ -852,7 +1224,7 @@ def search(universe: Universe, request: SearchRequest) -> SearchResult:
             assigned |= used
             kept.append(item)
             continue
-        again = _build_candidate(universe, request, item.target, frozenset(assigned), n)
+        again = _build_candidate(universe, request, item.target, frozenset(assigned))
         if again is None:
             continue
         candidate, purchases = again

@@ -6,12 +6,13 @@ Finishes `(model, finish, is_glove)`, die 2.1 fuer den 5er-Pfad braucht. Kein Ne
 (CLAUDE.md); `load()` liest genau die uebergebene Datei.
 
     model.py   Dataclasses, Domaenentabellen, Konstanten
-    loader.py  `load()` und der Adapter `to_search_skins()`
+    loader.py  `load()` und die Adapter `to_search_skins()` / `to_search_gold_outcomes()`
 
 Oeffentliche API:
 
     load(path) -> Schema
     to_search_skins(schema) -> dict[str, search.Skin]
+    to_search_gold_outcomes(schema) -> dict[GoldItem, search.GoldOutcome]
     SchemaError(ValueError)
     Skin, GoldFinish, Collection, Schema
     RARITY_BY_SOURCE_NAME
@@ -23,7 +24,7 @@ Die Festlegungen (Gold-Finishes statt Gold-Skins, Vanilla im Pool, `kind = case`
 nicht leerem `gold_pool`, Pruefreihenfolge, Fehlerfaelle) stehen in den Modul-Docstrings von
 `model.py` und `loader.py`; die Zaehlwerte der Fixture in `tests/test_step07_schema.py`.
 """
-from tradeup.schema.loader import load, to_search_skins
+from tradeup.schema.loader import load, to_search_gold_outcomes, to_search_skins
 from tradeup.schema.model import (
     KIND_CASE,
     KIND_OTHER,
@@ -55,5 +56,6 @@ __all__ = [
     "SchemaError",
     "Skin",
     "load",
+    "to_search_gold_outcomes",
     "to_search_skins",
 ]

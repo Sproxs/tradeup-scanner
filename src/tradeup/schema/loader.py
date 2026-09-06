@@ -446,3 +446,23 @@ def to_search_skins(schema: Schema) -> dict[str, search.Skin]:
         )
         for skin_id, skin in schema.skins.items()
     }
+
+
+def to_search_gold_outcomes(schema: Schema) -> dict[GoldItem, search.GoldOutcome]:
+    """Adapter zu `search.GoldOutcome` (Schritt 12b): jedes Gold-Finish aus 1.1.
+
+    Schluessel ist der Pool-Eintrag `(model, finish, is_glove)` aus 2.1, also genau der
+    Schluessel von `Schema.gold_finishes` und der Eintraege in `Collection.gold_pool`.
+    `min_float`/`max_float` bleiben Originaltext bzw. `None`: ein Finish ohne Float-Range
+    (Vanilla-Messer) behaelt sein `float_unknown` (2.3 in Version 7.1), es wird nichts
+    geschaetzt und nichts gerundet (CLAUDE.md).
+    """
+    return {
+        item: search.GoldOutcome(
+            item=finish.item,
+            min_float=finish.min_float,
+            max_float=finish.max_float,
+            phase_variant=finish.phase_variant,
+        )
+        for item, finish in schema.gold_finishes.items()
+    }
