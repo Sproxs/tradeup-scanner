@@ -489,9 +489,35 @@ steam_rate_limit_per_min: 20
 inspect_rate_limit_per_sec: 1
 universe_max_outcomes: 300
 universe_max_inputs: 200
-price_cache_ttl_min: {priceoverview: 60, pricehistory: 1440, orderhistogram: 10}
+price_cache_ttl_min: {priceoverview: 60, pricehistory: 1440, orderhistogram: 10, listings: 10}
 t_days_default: {procure: 5, hold: 7, sell: 4}
+
+# Wear-Grenzen (A5), Obergrenze exklusiv
+wear_bounds: {FN: [0.00, 0.07], MW: [0.07, 0.15], FT: [0.15, 0.38], WW: [0.38, 0.45], BS: [0.45, 1.00]}
+
+# Spielmechanik (verifiziert, 2.4/2.1). Keine Stellschrauben.
+n_inputs_standard: 10
+n_inputs_gold: 5
+rarity_order: [consumer, industrial, milspec, restricted, classified, covert]
+rarity_max_standard_input: classified
+rarity_gold_input: covert
+phase_variant_none: none
+
+sell_price_percentile: 0.25   # 3.1, "P25"
+b2_trade_protection_days: 7   # 3.2, A3
+target_wears: [FN, MW]        # 3.3
+position_size: 0.025          # Anhang C, nur fuer die Warnung
+
+# Steam-Market-API (3.1/3.4, v7.1 #21/#23)
+steam_appid: 730
+steam_currency_id: 3          # EUR
+pricehistory_window_days: 30
+steam_country: DE
+steam_language: german
 ```
+
+Der Block oben ist die vollstaendige Liste; `params.yaml` fuehrt zusaetzlich `verified:` mit dem
+Stand der Annahmen aus Anhang A.
 
 Jede Änderung ist ein Commit mit Begründung. Einweg-Parameter werden im CI geprüft.
 
