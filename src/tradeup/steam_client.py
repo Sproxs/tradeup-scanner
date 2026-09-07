@@ -1,4 +1,5 @@
-"""Schritt 9 - Steam-Market-Client. Spezifikation: docs/PLAN.md 3.1, 3.4, 0.1 Bed. 3, v7.1 #20/#21.
+"""Schritte 9 und 9b - Steam-Market-Client. Spezifikation: docs/PLAN.md 3.1, 3.4,
+0.1 Bed. 3, v7.1 #20/#21/#23.
 
 Plan-Wortlaut, der hier umgesetzt wird:
 
@@ -36,6 +37,20 @@ hinweg gilt. Das 30-Tage-Fenster fuer `pricehistory`/`V_tag` steht als
 `pricehistory_window_days` in params.yaml; `appid` und Waehrungs-ID des Steam-Markts als
 `steam_appid`/`steam_currency_id`."
 
+v7.1 #23 (Schritt 9b): "Steam-Beta-Market Query-Actions als Primaerweg:
+`GET https://steamcommunity.com/market/actions?q=<Aktion>&qp=<JSON-Array der Argumente>` bzw.
+`/market/orderbook?q=Load&qp=[appid, market_hash_name]`, Header
+`x-valve-request-type: queryAction`, Antwort `{"data": ...}`; ohne Login, ohne `item_nameid`.
+Aktionen: `QueryListingsForItem` ... , `QueryPriceHistory` (qp = `[appid, market_hash_name]`
+-> `prices[{time, price_median (float-Text), purchases}]`, kein Session-Cookie),
+`orderbook/Load` (qp = `[appid, market_hash_name]` -> `amtMaxBuyOrder`, `amtMinSellOrder`,
+`cBuyOrders`, `cSellOrders`, `rgCompact*`). Die Alt-Endpunkte (`priceoverview`, `pricehistory`
+mit Cookie, `itemordershistogram` mit `item_nameid`, Listing-Seite als HTML) bleiben Fallback;
+#20 gilt nur fuer den Alt-Endpunkt. Jede Query-Action zaehlt als eine Steam-Anfrage (3.4),
+Cache-TTL je Aktion nach `price_cache_ttl_min` (`listings`, `pricehistory`, `orderhistogram`).
+Facetten-Filter (`filters`) sind ungeklaert und werden nicht verwendet."
+`QueryListingsForItem` selbst gehoert zu Schritt 10b; hier steht nur der gemeinsame URL-Helfer.
+
 2.3 (v7.1 #19): Outcomes ohne Float-Range (Vanilla-Messer) haben keine Wear-Stufe; ihr
 Market-Hash-Name traegt kein Wear-Suffix.
 
@@ -51,7 +66,7 @@ Alle Zahlen kommen aus params.yaml (CLAUDE.md): `steam_appid`, `steam_currency_i
 `steam_rate_limit_per_min`, `scan_interval_min`, `sell_price_percentile` (ueber
 `valuation.p25_volume_weighted`). Hier steht keine appid, keine Waehrungs-Id, keine TTL und
 kein Fenster als Literal. Die einzigen Zahlen im Code sind strukturelle 0/1 (leere Menge,
-Grenze eines Budgets) sowie drei begruendete Formatkonstanten:
+Grenze eines Budgets) sowie vier begruendete Formatkonstanten:
 
     _CENT_DECIMALS = 2     Definition von "Cent": ein Waehrungsbetrag hat zwei
                            Nachkommastellen. Keine Stellschraube, sondern die Einheit, in
@@ -62,6 +77,9 @@ Grenze eines Budgets) sowie drei begruendete Formatkonstanten:
     two_factor=0           Protokoll-Flag von `itemordershistogram` (kein
                            Steam-Guard-Kontext); Steam erwartet genau diesen Wert, er
                            beschreibt keine Mechanik.
+    _PAIR_LENGTH = 2       Ein Paar (Preis, Menge) in den Kompaktlisten `rgCompact*` der
+                           Query-Action hat zwei Elemente - Struktur des Formats (v7.1 #23),
+                           keine Stellschraube.
 
 Signaturen:
 
@@ -88,7 +106,8 @@ Signaturen:
     parse_priceoverview(body) -> PriceOverview
     HistoryPoint(at, median_cent, volume)
     parse_pricehistory(body) -> tuple[HistoryPoint, ...] | None
-    OrderBook(highest_buy_order_cent, lowest_sell_order_cent, buy_orders, sell_orders)
+    OrderBook(highest_buy_order_cent, lowest_sell_order_cent, buy_orders, sell_orders,
+              buy_depth=None, sell_depth=None, levels_cumulative=True)
     parse_orderhistogram(body) -> OrderBook | None
 
     history_window(points, now) -> tuple[HistoryPoint, ...]
@@ -99,11 +118,25 @@ Signaturen:
     BudgetExhausted(RuntimeError)
     RequestBudget(limit) / RequestBudget.from_params(); .limit, .remaining, .spend()
 
-    SteamClient(conn, transport, now, budget, session_cookie=None)
+    QUERY_ACTION_HEADER / QUERY_ACTION_VALUE: str
+        Header der Query-Actions (v7.1 #23): "x-valve-request-type: queryAction". Ohne ihn
+        antwortet der Beta-Markt nicht; Protokolltext, keine Stellschraube.
+    ACTION_PRICEHISTORY / ACTION_ORDERBOOK / ACTION_LISTINGS: str
+        Aktionsnamen aus #23 ("QueryPriceHistory", "Load", "QueryListingsForItem").
+    ACTIONS_PATH / ORDERBOOK_PATH: str
+        Pfade aus #23 ("/market/actions", "/market/orderbook").
+
+    query_action_url(path, action, args) -> str
+    parse_query_response(body) -> Any
+    parse_pricehistory_action(body) -> tuple[HistoryPoint, ...] | None
+    parse_orderbook_action(body) -> OrderBook | None
+
+    SteamClient(conn, transport, now, budget, session_cookie=None, query_transport=None)
         .unavailable: dict[tuple[str, str], str]   # (market_hash_name, endpunkt) -> Grund
         .priceoverview(name) / .pricehistory(name) / .orderhistogram(name)
         .price_info(name) -> search.PriceInfo
     urllib_transport(session_cookie=None) -> Callable[[str], str]
+    urllib_query_transport() -> Callable[[str], str]
 
     _params() -> dict: einziger Zugriff des Moduls auf params.yaml.
 
@@ -169,6 +202,46 @@ CLAUDE.md):
     `REASON_TRANSPORT_ERROR` und macht weiter - "ein Netzfehler beendet den Scan nicht"
     (3.4). `BudgetExhausted` wird davon nicht beruehrt: `spend()` laeuft vor dem `try`.
 
+Festlegungen 22 bis 26 (Teamleiter, Schritt 9b):
+
+22. Der Query-Transport ist ein eigener injizierter `Callable[[str], str]`, weil die
+    Query-Actions den Header `x-valve-request-type: queryAction` brauchen, die
+    Transport-Signatur aber URL -> Antworttext bleibt. `query_transport=None` heisst: keine
+    Query-Actions verfuegbar - der Client verhaelt sich exakt wie in Schritt 9.
+23. `query_action_url` baut `?q=<Aktion>&qp=<json.dumps(args, separators=(",",":"))>`, beide
+    Werte prozentkodiert (Festlegung 10). Die Argumente sind Daten des Aufrufers; die `appid`
+    holt der Client aus params.
+24. Fremdwaehrung ist ein Fehler, keine leere Antwort: `ecurrency`/`eCurrency` ungleich
+    `steam_currency_id` -> ValueError in der Parse-Funktion (im Client wird daraus `None`
+    plus Grund, kein Cache-Eintrag). Ein Preis in fremder Waehrung darf nie in eine
+    Cent-Rechnung geraten.
+25. `unavailable` bekommt nur dann einen Eintrag, wenn der Endpunkt am Ende gar nichts
+    geliefert hat: faellt der Primaerweg aus und der Fallback liefert, bleibt das Register
+    leer. Sind beide Wege gescheitert, gilt Festlegung 18 - der Grund des letzten Versuchs
+    (des Fallbacks) gewinnt. Deshalb meldet `_fetch` den Grund an den Aufrufer zurueck,
+    statt ihn selbst zu vermerken.
+26. Der Cache-Schluessel bleibt `(Endpunkt, Market-Hash-Name)` (Festlegung 8), obwohl der
+    Antworttext je nach Weg ein anderes Format hat. Ein Cache-Treffer wird deshalb mit
+    beiden Formaten gelesen (Aktion zuerst, dann Alt-Endpunkt); passt keines, gilt der
+    Eintrag als unbrauchbar und wird neu geholt. So kann ein Eintrag des einen Wegs nie zu
+    falschen Zahlen des anderen Wegs fuehren.
+
+Befunde aus den realen Fixtures (2026-09-07, `tests/fixtures/steam_actions_*`), die hier nur
+dokumentiert und nicht korrigiert werden:
+
+A. Zeitversatz: der Alt-Endpunkt schreibt den Zeitpunkt als Text ("Sep 06 2026 16: +0"), die
+   Query-Action als Unix-Sekunde; fuer die gemeinsamen Punkte gilt exakt
+   `Text-Zeit = Unix-Zeit + 1 h`. Jede Quelle wird mit ihrer eigenen Zeitachse gerechnet -
+   eine Umrechnung waere geraten (CLAUDE.md).
+B. Medianrundung: der Alt-Endpunkt liefert den Median gerundet ("0.99"), die Query-Action den
+   vollen Text ("0.9897295236587524"). Nach dem Abrunden auf Cent (Festlegung 3) ist die
+   Aktion nie die optimistischere Quelle (gleich oder 1 ct niedriger).
+C. Die Kompaktlisten `rgCompactBuyOrders`/`rgCompactSellOrders` sind flache Paare
+   `[preis_cent, menge, ...]` mit Mengen **je Preisstufe** (Summe = `cBuyOrders` bzw.
+   `cSellOrders`), waehrend der Alt-Endpunkt im `buy_order_graph` kumulierte Mengen liefert.
+   Das haelt `OrderBook.levels_cumulative` fest; in eine Geldentscheidung geht nach 3.1 nur
+   `amtMaxBuyOrder`, die Tiefe wird mitgefuehrt.
+
 Beruehrte Annahme aus Anhang A: A7 ("`pricehistory` stabil abrufbar, Rate Limit haelt",
 Platzhalter "Fallback Buy Order"): faellt `pricehistory` aus - kein Cookie, Netzfehler,
 `success` false -, liefert `price_info` `p25_cent = None` und `volume_30d = 0`; der Fallback
@@ -209,10 +282,24 @@ REASON_NO_COOKIE = "kein Session-Cookie fuer pricehistory (3.1)"
 REASON_TRANSPORT_ERROR = "Transportfehler"
 REASON_NOT_SUCCESSFUL = "Antwort ohne verwertbaren Inhalt"
 
-_MARKET_BASE = "https://steamcommunity.com/market/"
+_COMMUNITY_BASE = "https://steamcommunity.com"
+_MARKET_BASE = f"{_COMMUNITY_BASE}/market/"
 _PATH_PRICEOVERVIEW = "priceoverview/"
 _PATH_PRICEHISTORY = "pricehistory/"
 _PATH_ORDERHISTOGRAM = "itemordershistogram/"
+
+QUERY_ACTION_HEADER = "x-valve-request-type"
+QUERY_ACTION_VALUE = "queryAction"
+"""Header jeder Query-Action (v7.1 #23); ohne ihn antwortet der Beta-Markt nicht."""
+
+ACTION_PRICEHISTORY = "QueryPriceHistory"
+ACTION_ORDERBOOK = "Load"
+ACTION_LISTINGS = "QueryListingsForItem"
+"""Aktionsnamen aus #23; `ACTION_LISTINGS` gehoert zu Schritt 10b (hier nur der URL-Bau)."""
+
+ACTIONS_PATH = "/market/actions"
+ORDERBOOK_PATH = "/market/orderbook"
+"""Pfade aus #23: das Orderbuch der Query-Actions hat einen eigenen Pfad."""
 
 _STATTRAK_PREFIX = "StatTrak™ "
 _SOUVENIR_PREFIX = "Souvenir "
@@ -234,6 +321,9 @@ _COUNT_PATTERN = re.compile(r"^\d{1,3}(?:[.,]\d{3})*$|^\d+$")
 
 _THOUSANDS_GROUP = 3
 """Ziffern hinter einem Tausendertrennzeichen - Schreibweise, keine Stellschraube."""
+
+_PAIR_LENGTH = 2
+"""Elemente eines Paars (Preis, Menge) in `rgCompact*` - Struktur des Formats (v7.1 #23)."""
 
 _USER_AGENT = "tradeup-scanner (siehe docs/PLAN.md 3.1)"
 
@@ -332,6 +422,21 @@ def orderhistogram_url(item_nameid: int) -> str:
         }
     )
     return f"{_MARKET_BASE}{_PATH_ORDERHISTOGRAM}?{query}"
+
+
+def query_action_url(path: str, action: str, args: Sequence[Any]) -> str:
+    """URL einer Query-Action (v7.1 #23, Festlegung 23).
+
+    `?q=<Aktion>&qp=<kompaktes JSON der Argumente>`, beide Werte prozentkodiert. `path` ist
+    `ACTIONS_PATH` oder `ORDERBOOK_PATH`; die Argumente kommen unveraendert vom Aufrufer
+    (die `appid` holt der Client aus params) - hier wird nichts ergaenzt und nichts geraten.
+    """
+    if not isinstance(path, str):
+        raise TypeError(f"path muss str sein, nicht {type(path).__name__}")
+    if not isinstance(action, str):
+        raise TypeError(f"action muss str sein, nicht {type(action).__name__}")
+    query = _query({"q": action, "qp": json.dumps(list(args), separators=(",", ":"))})
+    return f"{_COMMUNITY_BASE}{path}?{query}"
 
 
 # --- Geld: Text -> Cent (Festlegungen 3 und 15) -------------------------------------------------
@@ -477,13 +582,20 @@ class OrderBook:
     """Antwort von `itemordershistogram` (3.1): Spitzen der Orderbuecher und ihre Tiefe.
 
     `buy_orders`/`sell_orders` sind `(preis_cent, menge)` in der Reihenfolge der Antwort
-    (Festlegung 20); Steam liefert die Mengen kumuliert.
+    (Festlegung 20). `levels_cumulative` sagt, wie die Mengen zu lesen sind: der
+    Alt-Endpunkt liefert sie kumuliert (`True`, Vorgabe), die Query-Action `orderbook/Load`
+    je Preisstufe (`False`, Befund C). `buy_depth`/`sell_depth` sind `cBuyOrders`/
+    `cSellOrders` der Query-Action; der Alt-Endpunkt nennt keine Tiefe (`None`, nicht
+    geschaetzt). In eine Geldentscheidung geht nach 3.1 nur `highest_buy_order_cent`.
     """
 
     highest_buy_order_cent: int | None
     lowest_sell_order_cent: int | None
     buy_orders: tuple[tuple[int, int], ...]
     sell_orders: tuple[tuple[int, int], ...]
+    buy_depth: int | None = None
+    sell_depth: int | None = None
+    levels_cumulative: bool = True
 
 
 def _parse_graph(entries: Any) -> tuple[tuple[int, int], ...]:
@@ -508,6 +620,144 @@ def parse_orderhistogram(body: str) -> OrderBook | None:
         buy_orders=_parse_graph(data.get("buy_order_graph")),
         sell_orders=_parse_graph(data.get("sell_order_graph")),
     )
+
+
+# --- Query-Actions lesen (v7.1 #23) -------------------------------------------------------------
+
+def parse_query_response(body: str) -> Any:
+    """Nutzlast einer Query-Action; #23: die Antwort ist `{"data": ...}`.
+
+    Fehlt der Umschlag, ist es keine Query-Action-Antwort (etwa ein Alt-Endpunkt-Koerper aus
+    dem Cache): ValueError statt einer geratenen Nutzlast (Festlegung 26).
+    """
+    payload = _load(body)
+    if not isinstance(payload, dict) or "data" not in payload:
+        raise ValueError("Antwort ohne `data`: keine Query-Action-Antwort")
+    return payload["data"]
+
+
+def _check_currency(data: dict[str, Any], field: str) -> None:
+    """Festlegung 24: eine fremde Waehrung ist ein Fehler, keine leere Antwort."""
+    currency = data.get(field)
+    if currency is True or currency is False:      # ein Flag ist keine Waehrungs-Id
+        raise ValueError(f"Antwort ohne lesbare Waehrung: {field}={currency!r}")
+    if currency != int(_params()["steam_currency_id"]):
+        raise ValueError(f"Antwort in fremder oder fehlender Waehrung: {field}={currency!r}")
+
+
+def _action_payload(body: str, action: str) -> dict[str, Any]:
+    """Nutzlast als Objekt; alles andere waere geraten (Festlegung 26): TypeError."""
+    data = parse_query_response(body)
+    if not isinstance(data, dict):
+        raise TypeError(f"`data` von {action} ist kein Objekt: {type(data).__name__}")
+    return data
+
+
+def parse_pricehistory_action(body: str) -> tuple[HistoryPoint, ...] | None:
+    """`QueryPriceHistory` lesen (#23): dieselben Stundenmediane wie 3.1, ohne Cookie.
+
+    `time` ist eine Unix-Sekunde in UTC (Befund A: der Alt-Endpunkt liegt eine Stunde davor;
+    beide Reihen werden mit ihrer eigenen Zeitachse gerechnet), `price_median` der volle
+    float-Text (auf Cent abgerundet, Festlegung 3), `purchases` die Stueckzahl. Ohne
+    `prices` gibt es keine Historie: `None`, damit der Aufrufer auf die Buy Order faellt.
+    """
+    data = _action_payload(body, ACTION_PRICEHISTORY)
+    _check_currency(data, "ecurrency")
+    if "prices" not in data:
+        return None
+    points = []
+    for entry in data["prices"]:
+        points.append(
+            HistoryPoint(
+                at=datetime.fromtimestamp(_check_int(entry["time"], "time"), UTC),
+                median_cent=parse_decimal_cent(str(entry["price_median"])),
+                volume=_check_int(entry["purchases"], "purchases"),
+            )
+        )
+    return tuple(points)
+
+
+def _parse_compact(entries: Any) -> tuple[tuple[int, int], ...]:
+    """`rgCompact*` (#23): flache Paare `[preis_cent, menge, ...]`, Mengen je Preisstufe.
+
+    Eine unvollstaendige Liste (ungerade Laenge) wird nicht halb gelesen: ValueError.
+    """
+    if not entries:
+        return ()
+    values = list(entries)
+    if len(values) % _PAIR_LENGTH:
+        raise ValueError(f"Kompaktliste ohne vollstaendige Paare: {len(values)} Werte")
+    return tuple(
+        (
+            _check_int(values[index], "Orderpreis"),
+            _check_int(values[index + 1], "Ordermenge"),
+        )
+        for index in range(0, len(values), _PAIR_LENGTH)
+    )
+
+
+def parse_orderbook_action(body: str) -> OrderBook | None:
+    """`orderbook/Load` lesen (#23): Spitzen und Tiefe ohne `item_nameid` (#20 gilt nur alt).
+
+    `success` falsch heisst kein Orderbuch (`None`, nichts wird geschaetzt). Die Preise sind
+    bereits Cent-Integer, die Mengen gelten je Preisstufe (Befund C), darum
+    `levels_cumulative=False`; ihre Summe ist `cBuyOrders` bzw. `cSellOrders`.
+    """
+    data = _action_payload(body, ACTION_ORDERBOOK)
+    if not data.get("success"):
+        return None
+    book = data.get("data")
+    if not isinstance(book, dict):
+        raise TypeError("orderbook/Load ohne inneres `data`")
+    _check_currency(book, "eCurrency")
+    highest = book.get("amtMaxBuyOrder")
+    lowest = book.get("amtMinSellOrder")
+    buy_depth = book.get("cBuyOrders")
+    sell_depth = book.get("cSellOrders")
+    return OrderBook(
+        highest_buy_order_cent=(
+            None if highest is None else _check_int(highest, "amtMaxBuyOrder")
+        ),
+        lowest_sell_order_cent=(
+            None if lowest is None else _check_int(lowest, "amtMinSellOrder")
+        ),
+        buy_orders=_parse_compact(book.get("rgCompactBuyOrders")),
+        sell_orders=_parse_compact(book.get("rgCompactSellOrders")),
+        buy_depth=None if buy_depth is None else _check_int(buy_depth, "cBuyOrders"),
+        sell_depth=None if sell_depth is None else _check_int(sell_depth, "cSellOrders"),
+        levels_cumulative=False,
+    )
+
+
+def _parse_priceoverview_successful(body: str) -> PriceOverview | None:
+    """`priceoverview` mit `success`; ohne Erfolg `None` (Festlegung 17)."""
+    overview = parse_priceoverview(body)
+    return overview if overview.success else None
+
+
+def _try_parse(parse: Callable[[str], T | None], body: str) -> T | None:
+    """Antworttext lesen; unlesbar oder erfolglos ist `None` (Festlegung 17)."""
+    try:
+        return parse(body)
+    except (ValueError, TypeError, KeyError, IndexError):
+        return None
+
+
+_CACHE_PARSERS: dict[str, tuple[Callable[[str], Any], ...]] = {
+    ENDPOINT_PRICEOVERVIEW: (_parse_priceoverview_successful,),
+    ENDPOINT_PRICEHISTORY: (parse_pricehistory_action, parse_pricehistory),
+    ENDPOINT_ORDERHISTOGRAM: (parse_orderbook_action, parse_orderhistogram),
+}
+"""Festlegung 26: ein Cache-Eintrag wird mit beiden Formaten gelesen - Aktion zuerst."""
+
+
+def _parse_cached(endpoint: str, body: str) -> Any:
+    """Gecachten Koerper lesen; passt kein Format, ist der Eintrag unbrauchbar (`None`)."""
+    for parse in _CACHE_PARSERS[endpoint]:
+        parsed = _try_parse(parse, body)
+        if parsed is not None:
+            return parsed
+    return None
 
 
 # --- Fenster, Volumen, P25, V_tag (3.1, 0.1 Bed. 3) ---------------------------------------------
@@ -587,10 +837,12 @@ class RequestBudget:
 # --- Client (3.1, 3.4, v7.1 #20/#21) ------------------------------------------------------------
 
 class SteamClient:
-    """Zugriff auf die drei Endpunkte aus 3.1 mit DB-Cache (v7.1 #21) und Budget (3.4).
+    """Zugriff auf die Endpunkte aus 3.1 mit DB-Cache (v7.1 #21) und Budget (3.4).
 
     `transport` ist eine Funktion URL -> Antworttext (Festlegung 2), `now` eine Uhr ohne
-    Argumente. Fehlschlaege landen in `unavailable` (Festlegung 18) und beenden den Scan
+    Argumente. `query_transport` ist der zweite Transport fuer die Query-Actions aus v7.1
+    #23 (eigener Header, Festlegung 22); ohne ihn verhaelt sich der Client wie in Schritt 9.
+    Fehlschlaege landen in `unavailable` (Festlegungen 18 und 25) und beenden den Scan
     nicht; nur `BudgetExhausted` schlaegt durch.
     """
 
@@ -601,12 +853,14 @@ class SteamClient:
         now: Callable[[], datetime],
         budget: RequestBudget,
         session_cookie: str | None = None,
+        query_transport: Callable[[str], str] | None = None,
     ) -> None:
         self._conn = conn
         self._transport = transport
         self._now = now
         self._budget = budget
         self.session_cookie = session_cookie
+        self._query_transport = query_transport
         self.unavailable: dict[tuple[str, str], str] = {}
 
     def _current_time(self) -> datetime:
@@ -633,79 +887,124 @@ class SteamClient:
         return None
 
     def _fetch(
-        self, endpoint: str, key: str, url: str, parse: Callable[[str], T | None]
-    ) -> T | None:
-        """Antwort des Endpunkts, aus dem Cache oder frisch; `None` bei jedem Fehlschlag.
+        self,
+        endpoint: str,
+        key: str,
+        url: str,
+        parse: Callable[[str], T | None],
+        transport: Callable[[str], str],
+    ) -> tuple[T | None, str]:
+        """Antwort des Endpunkts ueber `transport`, aus dem Cache oder frisch.
 
-        Reihenfolge: frischer Cache-Treffer kostet weder Budget noch Anfrage (v7.1 #21);
-        sonst erst `budget.spend()` (3.4), dann der Transport. Ein Transportfehler und eine
-        unlesbare oder erfolglose Antwort werden vermerkt, nicht gecacht und mit `None`
-        beantwortet (Festlegung 17); `BudgetExhausted` beendet den Scan.
+        Ergebnis ist `(Wert, Grund)`: bei Erfolg der Wert und ein leerer Grund, sonst `None`
+        und der Grund fuer `unavailable`. Vermerkt wird er nicht hier, sondern vom Aufrufer -
+        erst wenn auch der Fallback nichts geliefert hat (Festlegung 25).
+
+        Reihenfolge: ein frischer Cache-Treffer kostet weder Budget noch Anfrage (v7.1 #21)
+        und wird mit beiden Formaten gelesen (Festlegung 26); passt keines, gilt der Eintrag
+        als unbrauchbar und es wird neu geholt. Sonst erst `budget.spend()` (3.4), dann der
+        Transport. Ein Transportfehler und eine unlesbare oder erfolglose Antwort werden
+        nicht gecacht (Festlegung 17); `BudgetExhausted` beendet den Scan.
         """
         now = self._current_time()
         body = self._cached_body(endpoint, key, now)
         if body is not None:
-            parsed = self._parse(endpoint, key, body, parse)
-            if parsed is not None:
-                return parsed
+            cached = _parse_cached(endpoint, body)
+            if cached is not None:
+                return cached, ""
         self._budget.spend()
         try:
-            body = self._transport(url)
+            body = transport(url)
         except Exception:  # noqa: BLE001 - Festlegung 21: jeder Transportfehler ist ein Ausfall
-            self._mark(key, endpoint, REASON_TRANSPORT_ERROR)
-            return None
-        parsed = self._parse(endpoint, key, body, parse)
+            return None, REASON_TRANSPORT_ERROR
+        parsed = _try_parse(parse, body)
         if parsed is None:
-            return None
+            return None, REASON_NOT_SUCCESSFUL
         db.put_cached(self._conn, endpoint, key, now.isoformat(), body)
-        return parsed
+        return parsed, ""
 
-    def _parse(
-        self, endpoint: str, key: str, body: str, parse: Callable[[str], T | None]
-    ) -> T | None:
-        """Antworttext lesen; unlesbar oder erfolglos ist `None` mit Grund (Festlegung 17)."""
-        try:
-            parsed = parse(body)
-        except (ValueError, TypeError, KeyError, IndexError):
-            parsed = None
-        if parsed is None:
-            self._mark(key, endpoint, REASON_NOT_SUCCESSFUL)
-        return parsed
+    def _action_args(self, name: str) -> list[Any]:
+        """Argumente der beiden Preis-Aktionen (#23): `[appid, market_hash_name]`."""
+        return [int(_params()["steam_appid"]), name]
 
     def priceoverview(self, name: str) -> PriceOverview | None:
-        """`priceoverview` zu einem Market-Hash-Name (3.1)."""
-
-        def parse(body: str) -> PriceOverview | None:
-            overview = parse_priceoverview(body)
-            return overview if overview.success else None
-
-        return self._fetch(ENDPOINT_PRICEOVERVIEW, name, priceoverview_url(name), parse)
+        """`priceoverview` zu einem Market-Hash-Name (3.1); #23 kennt dafuer keine Aktion."""
+        overview, reason = self._fetch(
+            ENDPOINT_PRICEOVERVIEW,
+            name,
+            priceoverview_url(name),
+            _parse_priceoverview_successful,
+            self._transport,
+        )
+        if overview is None:
+            self._mark(name, ENDPOINT_PRICEOVERVIEW, reason)
+        return overview
 
     def pricehistory(self, name: str) -> tuple[HistoryPoint, ...] | None:
-        """`pricehistory` zu einem Market-Hash-Name (3.1); ohne Session-Cookie keine Anfrage."""
+        """Stundenmediane zu einem Market-Hash-Name (3.1).
+
+        Primaerweg ist die Query-Action `QueryPriceHistory` (#23, kein Session-Cookie);
+        faellt sie aus, wird der Alt-Endpunkt versucht, der ein Cookie braucht (3.1). Erst
+        wenn beide Wege nichts liefern, steht der Grund des letzten Versuchs in
+        `unavailable` (Festlegung 25).
+        """
+        if self._query_transport is not None:
+            points, reason = self._fetch(
+                ENDPOINT_PRICEHISTORY,
+                name,
+                query_action_url(ACTIONS_PATH, ACTION_PRICEHISTORY, self._action_args(name)),
+                parse_pricehistory_action,
+                self._query_transport,
+            )
+            if points is not None:
+                return points
         if self.session_cookie is None:
-            self._mark(name, ENDPOINT_PRICEHISTORY, REASON_NO_COOKIE)
-            return None
-        return self._fetch(
-            ENDPOINT_PRICEHISTORY, name, pricehistory_url(name), parse_pricehistory
-        )
+            reason = REASON_NO_COOKIE
+        else:
+            points, reason = self._fetch(
+                ENDPOINT_PRICEHISTORY,
+                name,
+                pricehistory_url(name),
+                parse_pricehistory,
+                self._transport,
+            )
+            if points is not None:
+                return points
+        self._mark(name, ENDPOINT_PRICEHISTORY, reason)
+        return None
 
     def orderhistogram(self, name: str) -> OrderBook | None:
-        """`itemordershistogram` zur `item_nameid` aus der DB (v7.1 #20).
+        """Orderbuch zu einem Market-Hash-Name (3.1).
 
-        Ohne bekannte Id gibt es keine Anfrage und kein Ergebnis; der Skin faellt
-        pessimistisch aus dem Universum, bis die Id nachgetragen ist.
+        Primaerweg ist die Query-Action `orderbook/Load` (#23, ohne `item_nameid`); der
+        Alt-Endpunkt braucht die Id aus der DB (v7.1 #20). Ohne beides gibt es kein
+        Ergebnis, und der Skin faellt pessimistisch aus dem Universum.
         """
+        if self._query_transport is not None:
+            book, reason = self._fetch(
+                ENDPOINT_ORDERHISTOGRAM,
+                name,
+                query_action_url(ORDERBOOK_PATH, ACTION_ORDERBOOK, self._action_args(name)),
+                parse_orderbook_action,
+                self._query_transport,
+            )
+            if book is not None:
+                return book
         item_nameid = db.get_item_nameid(self._conn, name)
         if item_nameid is None:
-            self._mark(name, ENDPOINT_ORDERHISTOGRAM, REASON_NO_NAMEID)
-            return None
-        return self._fetch(
-            ENDPOINT_ORDERHISTOGRAM,
-            name,
-            orderhistogram_url(item_nameid),
-            parse_orderhistogram,
-        )
+            reason = REASON_NO_NAMEID
+        else:
+            book, reason = self._fetch(
+                ENDPOINT_ORDERHISTOGRAM,
+                name,
+                orderhistogram_url(item_nameid),
+                parse_orderhistogram,
+                self._transport,
+            )
+            if book is not None:
+                return book
+        self._mark(name, ENDPOINT_ORDERHISTOGRAM, reason)
+        return None
 
     def price_info(self, name: str) -> search.PriceInfo:
         """Preisdaten eines Market-Hash-Name fuer die Bewertung (3.1).
@@ -742,6 +1041,23 @@ def urllib_transport(session_cookie: str | None = None) -> Callable[[str], str]:
         headers = {"User-Agent": _USER_AGENT}
         if session_cookie is not None:
             headers["Cookie"] = f"steamLoginSecure={session_cookie}"
+        request = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(request) as response:
+            return response.read().decode("utf-8")
+
+    return fetch
+
+
+def urllib_query_transport() -> Callable[[str], str]:
+    """Echter Transport der Query-Actions (v7.1 #23, Festlegung 22): URL -> Antworttext.
+
+    Traegt den Header `x-valve-request-type: queryAction` und kein Cookie - #23: "ohne
+    Login". Nur Standardbibliothek; in Tests laeuft diese Funktion ausschliesslich unter der
+    Socket-Sperre aus `tests/conftest.py`.
+    """
+
+    def fetch(url: str) -> str:
+        headers = {"User-Agent": _USER_AGENT, QUERY_ACTION_HEADER: QUERY_ACTION_VALUE}
         request = urllib.request.Request(url, headers=headers)
         with urllib.request.urlopen(request) as response:
             return response.read().decode("utf-8")
