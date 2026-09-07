@@ -1,0 +1,402 @@
+[
+ {
+  "id": "skin-2d90d1532701",
+  "name": "M4A1-S | VariCamo",
+  "weapon": {
+   "name": "M4A1-S"
+  },
+  "category": {
+   "name": "Rifles"
+  },
+  "pattern": {
+   "name": "VariCamo"
+  },
+  "min_float": 0,
+  "max_float": 0.6,
+  "rarity": {
+   "name": "Mil-Spec Grade"
+  },
+  "stattrak": false,
+  "souvenir": true,
+  "collections": [
+   {
+    "id": "collection-set-dust-2",
+    "name": "The Dust 2 Collection"
+   }
+  ],
+  "crates": [
+   {
+    "id": "crate-4006",
+    "name": "DreamHack 2013 Souvenir Package"
+   },
+   {
+    "id": "crate-4013",
+    "name": "EMS One 2014 Souvenir Package"
+   },
+   {
+    "id": "crate-4022",
+    "name": "ESL One Cologne 2014 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4031",
+    "name": "DreamHack 2014 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4079",
+    "name": "ESL One Katowice 2015 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4131",
+    "name": "ESL One Cologne 2015 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4176",
+    "name": "DreamHack Cluj-Napoca 2015 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4225",
+    "name": "MLG Columbus 2016 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4274",
+    "name": "Cologne 2016 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4344",
+    "name": "Atlanta 2017 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4542",
+    "name": "London 2018 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4592",
+    "name": "Katowice 2019 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4662",
+    "name": "Berlin 2019 Dust II Souvenir Package"
+   }
+  ]
+ },
+ {
+  "id": "skin-430436880a99",
+  "name": "AK-47 | Safari Mesh",
+  "weapon": {
+   "name": "AK-47"
+  },
+  "category": {
+   "name": "Rifles"
+  },
+  "pattern": {
+   "name": "Safari Mesh"
+  },
+  "min_float": 0.06,
+  "max_float": 0.8,
+  "rarity": {
+   "name": "Industrial Grade"
+  },
+  "stattrak": false,
+  "souvenir": true,
+  "collections": [
+   {
+    "id": "collection-set-dust-2",
+    "name": "The Dust 2 Collection"
+   }
+  ],
+  "crates": [
+   {
+    "id": "crate-4006",
+    "name": "DreamHack 2013 Souvenir Package"
+   },
+   {
+    "id": "crate-4013",
+    "name": "EMS One 2014 Souvenir Package"
+   },
+   {
+    "id": "crate-4022",
+    "name": "ESL One Cologne 2014 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4031",
+    "name": "DreamHack 2014 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4079",
+    "name": "ESL One Katowice 2015 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4131",
+    "name": "ESL One Cologne 2015 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4176",
+    "name": "DreamHack Cluj-Napoca 2015 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4225",
+    "name": "MLG Columbus 2016 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4274",
+    "name": "Cologne 2016 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4344",
+    "name": "Atlanta 2017 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4542",
+    "name": "London 2018 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4592",
+    "name": "Katowice 2019 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4662",
+    "name": "Berlin 2019 Dust II Souvenir Package"
+   }
+  ]
+ },
+ {
+  "id": "skin-473110a625aa",
+  "name": "SG 553 | Damascus Steel",
+  "weapon": {
+   "name": "SG 553"
+  },
+  "category": {
+   "name": "Rifles"
+  },
+  "pattern": {
+   "name": "Damascus Steel"
+  },
+  "min_float": 0,
+  "max_float": 1,
+  "rarity": {
+   "name": "Mil-Spec Grade"
+  },
+  "stattrak": false,
+  "souvenir": true,
+  "collections": [
+   {
+    "id": "collection-set-dust-2",
+    "name": "The Dust 2 Collection"
+   }
+  ],
+  "crates": [
+   {
+    "id": "crate-4006",
+    "name": "DreamHack 2013 Souvenir Package"
+   },
+   {
+    "id": "crate-4013",
+    "name": "EMS One 2014 Souvenir Package"
+   },
+   {
+    "id": "crate-4022",
+    "name": "ESL One Cologne 2014 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4031",
+    "name": "DreamHack 2014 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4079",
+    "name": "ESL One Katowice 2015 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4131",
+    "name": "ESL One Cologne 2015 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4176",
+    "name": "DreamHack Cluj-Napoca 2015 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4225",
+    "name": "MLG Columbus 2016 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4274",
+    "name": "Cologne 2016 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4344",
+    "name": "Atlanta 2017 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4542",
+    "name": "London 2018 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4592",
+    "name": "Katowice 2019 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4662",
+    "name": "Berlin 2019 Dust II Souvenir Package"
+   }
+  ]
+ },
+ {
+  "id": "skin-891034135d58",
+  "name": "PP-Bizon | Brass",
+  "weapon": {
+   "name": "PP-Bizon"
+  },
+  "category": {
+   "name": "SMGs"
+  },
+  "pattern": {
+   "name": "Brass"
+  },
+  "min_float": 0,
+  "max_float": 1,
+  "rarity": {
+   "name": "Mil-Spec Grade"
+  },
+  "stattrak": false,
+  "souvenir": true,
+  "collections": [
+   {
+    "id": "collection-set-dust-2",
+    "name": "The Dust 2 Collection"
+   }
+  ],
+  "crates": [
+   {
+    "id": "crate-4006",
+    "name": "DreamHack 2013 Souvenir Package"
+   },
+   {
+    "id": "crate-4013",
+    "name": "EMS One 2014 Souvenir Package"
+   },
+   {
+    "id": "crate-4022",
+    "name": "ESL One Cologne 2014 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4031",
+    "name": "DreamHack 2014 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4079",
+    "name": "ESL One Katowice 2015 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4131",
+    "name": "ESL One Cologne 2015 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4176",
+    "name": "DreamHack Cluj-Napoca 2015 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4225",
+    "name": "MLG Columbus 2016 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4274",
+    "name": "Cologne 2016 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4344",
+    "name": "Atlanta 2017 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4542",
+    "name": "London 2018 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4592",
+    "name": "Katowice 2019 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4662",
+    "name": "Berlin 2019 Dust II Souvenir Package"
+   }
+  ]
+ },
+ {
+  "id": "skin-f0efb98b360e",
+  "name": "Tec-9 | VariCamo",
+  "weapon": {
+   "name": "Tec-9"
+  },
+  "category": {
+   "name": "Pistols"
+  },
+  "pattern": {
+   "name": "VariCamo"
+  },
+  "min_float": 0,
+  "max_float": 0.6,
+  "rarity": {
+   "name": "Industrial Grade"
+  },
+  "stattrak": false,
+  "souvenir": true,
+  "collections": [
+   {
+    "id": "collection-set-dust-2",
+    "name": "The Dust 2 Collection"
+   }
+  ],
+  "crates": [
+   {
+    "id": "crate-4006",
+    "name": "DreamHack 2013 Souvenir Package"
+   },
+   {
+    "id": "crate-4013",
+    "name": "EMS One 2014 Souvenir Package"
+   },
+   {
+    "id": "crate-4022",
+    "name": "ESL One Cologne 2014 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4031",
+    "name": "DreamHack 2014 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4079",
+    "name": "ESL One Katowice 2015 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4131",
+    "name": "ESL One Cologne 2015 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4176",
+    "name": "DreamHack Cluj-Napoca 2015 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4225",
+    "name": "MLG Columbus 2016 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4274",
+    "name": "Cologne 2016 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4344",
+    "name": "Atlanta 2017 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4542",
+    "name": "London 2018 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4592",
+    "name": "Katowice 2019 Dust II Souvenir Package"
+   },
+   {
+    "id": "crate-4662",
+    "name": "Berlin 2019 Dust II Souvenir Package"
+   }
+  ]
+ }
+]

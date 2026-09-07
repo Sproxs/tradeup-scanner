@@ -20,7 +20,7 @@ Commit existiert. Status: `[ ]` offen, `[x]` fertig.
 | 11 | `procurement.py` | 3.2 | Beispiel A: p=0.125 → 80 Käufe, churn 140 ct | [x] |
 | 12 | `search.py` | 3.3, 3.5 | synthetisches Mini-Universum mit bekanntem Ergebnis ✓ (Umfang: Single-Collection-10er, non-StatTrak; 9/1, 8/2, 5er-Gold offen) | [x] |
 | 12b | `search.py` (5er-Gold-Pfad) | 2.1, 2.3 (v7.1), 3.3 | Mini-Universum mit 5er-Contract: Vanilla-Outcome mit `sell` ohne Wear, `outFloat` = `float_unknown`, Summe P exakt 1, Gold-Abschlag L; nur Paper-Trading (A1) ✓ (StatTrak-Handschuhfilter und phase_variant im Gold-Pool offen) | [x] |
-| 13a | `pipeline.py` | Nutzerfluss 2–4, 3.4 | Universum aus Schema (Collections nach Vorgabe) + Preise/Listings/Orders über die Clients, Budget je Scan, Listings in DB; End-to-End gegen Fixtures (Safari Mesh real, Rest synthetisch im Originalformat) | [ ] |
+| 13a | `pipeline.py` | Nutzerfluss 2–4, 3.4 | Universum aus Schema (Collections nach Vorgabe) + Preise/Listings/Orders über die Clients, Budget je Scan, Listings in DB; End-to-End gegen Fixtures (Safari Mesh real, Rest synthetisch im Originalformat) ✓ (automatische Universumsauswahl nach Volumen × Preis offen) | [x] |
 | 13b | CLI `scan` | Nutzerfluss 1, 5 | Argumente (C_max, HR_min, Collections, Optionen), Ausgabe je Kandidat, `nameid add/list`; End-to-End gegen Fixtures | [ ] |
 | 14 | UI | Nutzerfluss | — | [ ] |
 

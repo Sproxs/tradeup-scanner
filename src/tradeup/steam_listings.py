@@ -90,6 +90,7 @@ Signaturen:
     to_db_listing(listing: MarketListing, skin_id: str, seen_at: str) -> db.Listing
     class ListingsClient:
         ListingsClient(conn, transport, now, budget, query_transport=None)
+        .conn: sqlite3.Connection                   # die injizierte Verbindung (1.3)
         .unavailable: dict[tuple[str, str], str]    # (market_hash_name, endpunkt) -> Grund
         .fetch_page(market_hash_name, start=0, count=None) -> ListingPage | None
         .iter_listings(market_hash_name, max_pages, count=None) -> Iterator[MarketListing]
@@ -208,6 +209,7 @@ from __future__ import annotations
 
 import json
 import re
+import sqlite3
 import urllib.parse
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -727,6 +729,15 @@ class ListingsClient:
         self._budget = budget
         self._query_transport = query_transport
         self.unavailable: dict[tuple[str, str], str] = {}
+
+    @property
+    def conn(self) -> sqlite3.Connection:
+        """Die Verbindung, in die der Client schreibt (1.3).
+
+        `pipeline` persistiert darueber die gesehenen Listings; je Scan ist es dieselbe
+        Verbindung, in der auch der Cache liegt (v7.1 #21).
+        """
+        return self._conn
 
     def _current_time(self) -> datetime:
         """Zeit der injizierten Uhr; naiv ist ein ValueError (Schritt 9, Festlegung 14)."""

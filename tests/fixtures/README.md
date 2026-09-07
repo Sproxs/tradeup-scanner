@@ -53,3 +53,37 @@ mit Header `x-valve-request-type: queryAction`; Antwort `{"data": ...}`. Kein Lo
 - `steam_actions_orderbook_ak47_safari_mesh_ft.json`: `/market/orderbook`, `Load`, `qp=[730,"AK-47 | Safari Mesh (Field-Tested)"]` -> `{"success":true,"data":{"amtMaxBuyOrder","amtMinSellOrder","eCurrency","cBuyOrders","cSellOrders","rgCompactBuyOrders","rgCompactSellOrders"}}` (Cent-Integer).
 - `steam_actions_description_ak47_safari_mesh_fn.json`: `/market/actions`, `QueryDescription`, `qp=[730,"AK-47 | Safari Mesh (Factory New)"]` -> Beschreibung mit `market_bucket_group_id` "G180720483004" (Gruppen-ID fuer QueryListingsForItem), `market_bucket_id` "18072048300438CD99B3EA03" (je Wear), `market_name_inside_group` "Factory New". 2026-09-07 02:05 UTC.
 - `steam_actions_listings_ak47_safari_mesh_fn_by_name.json` und `..._fn_by_bucket.json`: Beleg, dass `strItemName` weder den Market-Hash-Namen noch die Bucket-ID akzeptiert (total_count 0); nur die Gruppen-ID `G...` liefert Listings. Wear-Auswahl daher ueber den Float-Bereichsfilter (property_id der Wear-Property).
+
+## Synthetische Fixtures fuer Schritt 13a (Pipeline, End-to-End)
+
+Nachgebaut, nicht aufgezeichnet (`.synthetic` im Namen), Format der Original-Antworten.
+Szenario: The Dust 2 Collection, Ziel-Wear nur FN, `include_gold=False`. Zeitachse: fuenf
+Stundenpunkte 2026-09-06 21:00 bis 2026-09-07 01:00 UTC, Scanzeit 2026-09-07 02:00 UTC.
+Die Preise der Outcomes sind erfunden und bewusst hoch gewaehlt, damit gegen die realen
+FN-Listings (rund 11 S je Stueck) ueberhaupt ein Kandidat mit ROI > 0 entsteht; sie sind
+keine Marktaussage. Handrechnung im Docstring von `tests/test_step13a_pipeline.py`.
+
+- `skins_snapshot_dust2_mini.synthetic.json`: Auszug aus `skins_snapshot.json` (Werte
+  unveraendert, nur die vom Loader benutzten Felder): die drei Mil-Spec-Skins der Dust-2-
+  Collection (M4A1-S | VariCamo, SG 553 | Damascus Steel, PP-Bizon | Brass - vollstaendige
+  Stufe, deshalb bleibt P(o) = 1/3 echt) und zwei ihrer fuenf Industrial-Skins
+  (AK-47 | Safari Mesh, Tec-9 | VariCamo). Die Kuerzung der Input-Stufe aendert keine
+  Wahrscheinlichkeit; sie haelt nur die Zahl der Anfragen klein.
+- `steam_actions_pricehistory_m4a1s_varicamo_fn.synthetic.json`: `QueryPriceHistory`,
+  5 x `price_median` "250.0" mit je 24 Kaeufen (Volumen 120 -> L = 0.00, P25 = 25000 ct).
+- `steam_actions_pricehistory_sg553_damascus_fn.synthetic.json`: dito mit "200.0"
+  (P25 = 20000 ct).
+- `steam_actions_pricehistory_ak47_safari_mesh_fn.synthetic.json`: dito mit "6.0" und je 30
+  Kaeufen (150 Verkaeufe / 30 d = V_tag 5, alle unter dem Orderpreis 700 ct).
+- `steam_actions_orderbook_m4a1s_varicamo_fn.synthetic.json`,
+  `..._sg553_damascus_fn.synthetic.json`, `..._ak47_safari_mesh_fn.synthetic.json`:
+  `orderbook/Load` im Format der realen Fixture (`amtMaxBuyOrder` 20000 / 16000 / 700,
+  `rgCompact*` als flache Paare je Preisstufe).
+- `steam_actions_listings_tec9_varicamo_fn_empty.synthetic.json`: `QueryListingsForItem`
+  ohne Treffer (`total_count` 0) - Input-Skin ohne Listings.
+
+Fuer PP-Bizon | Brass und fuer das Orderbuch des Tec-9 gibt es absichtlich keine Datei: der
+Fake-Transport des Tests wirft dort einen Transportfehler und erzeugt damit die Faelle
+"Outcome ohne Preis" (sell = 0) und "Input ohne Orderbuch" (kein Weg A). Die Gruppen-ID des
+Tec-9 (`G000000000001`) ist erfunden; eine echte `QueryDescription`-Antwort dafuer liegt
+nicht vor.
