@@ -87,3 +87,33 @@ Fake-Transport des Tests wirft dort einen Transportfehler und erzeugt damit die 
 "Outcome ohne Preis" (sell = 0) und "Input ohne Orderbuch" (kein Weg A). Die Gruppen-ID des
 Tec-9 (`G000000000001`) ist erfunden; eine echte `QueryDescription`-Antwort dafuer liegt
 nicht vor.
+
+## Synthetische Fixtures fuer Schritt 13c (Gold-Eingabestufe der Pipeline)
+
+Szenario: eine Mini-Collection mit Gold-Pool, Ziel-Wear nur FN, `include_gold=True`.
+Zeitachse und Scanzeit wie in Schritt 13a. Alle Preise sind erfunden und bewusst so
+gewaehlt, dass ein 5er-Kandidat mit ROI > 0 entsteht; sie sind keine Marktaussage.
+Handrechnung im Docstring von `tests/test_step13c_pipeline_gold.py`.
+
+- `skins_snapshot_gold_mix_mini.synthetic.json`: wie
+  `skins_snapshot_gold_mini.synthetic.json` (Schritt 13b), zusaetzlich mit einer besetzten
+  Classified-Stufe (P250 | Testlack, 0 - 1). Damit hat die Collection eine Standard-Stufe
+  (classified -> covert) UND eine Gold-Stufe (covert -> Gold-Pool); nur so ist die
+  Reihenfolge "Standard-Stufe vor Gold-Stufe" pruefbar.
+- `steam_actions_listings_awp_testmuster_fn.synthetic.json`: `QueryListingsForItem` mit
+  sechs FN-Listings des Covert-Inputs, Float als Originaltext; Kaeuferpreise
+  `unPrice + unFee` = 1000, 1010, 1020, 1030, 1040 und 5000 Cent.
+- `steam_actions_pricehistory_awp_testmuster_fn.synthetic.json`: 5 x `price_median` "9.0"
+  mit je 24 Kaeufen (Volumen 120; alle unter dem Orderpreis 990 ct -> V_tag = 4/Tag).
+- `steam_actions_orderbook_awp_testmuster_fn.synthetic.json`: `amtMaxBuyOrder` 990.
+- `steam_actions_pricehistory_karambit_vanilla.synthetic.json`: 5 x "300.0" mit je 24
+  Kaeufen - der eine, wearlose Preis des Vanilla-Messers (PLAN.md 2.3 in Version 7.1).
+- `steam_actions_orderbook_karambit_vanilla.synthetic.json`: `amtMaxBuyOrder` 28000.
+- `steam_actions_pricehistory_bayonet_testfade_fn.synthetic.json`: 5 x "400.0" mit je 24
+  Kaeufen; nur fuer die Tests des Float-Budgets mit Range-Ziel.
+- `steam_actions_orderbook_bayonet_testfade_fn.synthetic.json`: `amtMaxBuyOrder` 38000.
+
+Im Gate-Szenario werden die beiden Bayonet-Dateien absichtlich NICHT ausgeliefert: der
+Fake-Transport wirft dort einen Transportfehler und erzeugt damit den Fall "Gold-Pool-Item
+ohne Preis" (sell = 0, `REASON_NO_PRICE`). Die Gruppen-IDs `G000000000002` (AWP) und
+`G000000000003` (P250) sind erfunden; echte `QueryDescription`-Antworten liegen nicht vor.

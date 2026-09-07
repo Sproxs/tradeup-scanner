@@ -170,12 +170,45 @@ I. Bei `BudgetExhausted` bekommt jeder noch nicht fertig bearbeitete Name `REASO
    auch ein Input, dessen Listings schon vorliegen, dessen Orderbuch aber fehlt: er wurde
    nicht vollstaendig gescannt (3.4).
 
+Gold-Eingabestufe (Schritt 13c)
+===============================
+
+Der 5er-Pfad (2.1, A1) braucht Inputs der Rarity `rarity_gold_input` (Covert). Sie haben
+keine naechste Rarity-Stufe und fallen deshalb aus Umsetzung B heraus. Bei
+`request.include_gold` plant `_plan` sie als eigene Stufe - je Collection mit nicht leerem
+`gold_pool` (A2), Skins mit `phase_variant == none`; "Outcome" dieser Stufe ist der Gold-Pool
+selbst, keine Rarity-Stufe. Ohne `include_gold` entsteht die Stufe nicht.
+
+18. Reihenfolge: die Gold-Preise laufen weiter direkt nach den Outcome-Preisen (Umsetzung G),
+    die Listings und Orderbuecher der Covert-Inputs erst nach den Standard-Phasen (b) und
+    (c). Damit bleiben `requests_used` und die Anfragereihenfolge reproduzierbar.
+19. Grenzen (3.4): Covert-Inputs zaehlen in `universe_max_inputs`, die Gold-Pool-Items in
+    `universe_max_outcomes`; beide Pruefungen bleiben vor der ersten Anfrage.
+20. Float-Budget eines Covert-Inputs (3.3): Maximum ueber die Pool-Items mit
+    `search.sell_for_gold(o) > 0`. Ein Item MIT Float-Range liefert
+    `avg_norm_max(target_upper(w), min_o, max_o)`, ein Item OHNE Range (Vanilla, 2.3 v7.1)
+    die strukturelle Obergrenze 1: ohne Wear-Grenze ist jeder Input-Float zulaessig. Der
+    Wert wird auf 1 gekappt, dann gilt `out_float(..., min_i, max_i)`. Gibt es kein
+    bewertbares Pool-Item, entfaellt die Anfrage (Umsetzung C). Je (Covert-Skin, Ziel-Wear)
+    entsteht damit genau eine Listings-Anfrage - unabhaengig von der Groesse des Pools.
+21. `inputs_in_universe` fuehrt bei `include_gold` auch die Covert-Inputs: sie werden
+    gescannt, und "Was nicht im Universum ist, wird nicht gescannt" (3.4) ist eine Aussage
+    ueber das, was angefragt wird. Die Gold-Pool-Items stehen NICHT in
+    `outcomes_in_universe`: das Feld fuehrt Skin-Ids (Entscheidung 8), und Gold-Items sind
+    keine Skins. Sichtbar sind sie ueber `universe.gold_prices` und
+    `universe.collections[...].gold_pool`.
+22. `skipped` fuehrt die Gold-Stufe mit denselben Gruenden wie die Standard-Stufe; ein
+    Pool-Item ohne Preis steht unter `gold_market_hash_name(item, wear)` darin.
+
 Offen (Bericht an den Teamleiter)
 =================================
 
 * Die automatische Universumsauswahl nach "Volumen x Preis" (3.4, `U_out` woechentlich neu)
   fehlt bewusst: 13a nimmt die Collections der Vorgabe. Bis dahin entscheidet der Aufrufer,
   was im Universum liegt - und damit auch, was nicht gescannt wird.
+* Bekannte Luecke beider Eingabestufen: ein Input-Skin, fuer den es gar kein Float-Budget
+  gibt (kein Outcome bzw. kein Pool-Item mit Preis), bekommt keinen `skipped`-Eintrag - es
+  lief keine Anfrage, die haette ausfallen koennen. Gemeldet, nicht still entschieden.
 
 Beruehrte Annahmen aus Anhang A: A6 (`r` als Platzhalter, hier nur als Default uebernommen),
 A7 (`pricehistory` faellt aus -> `sell` faellt auf die Buy Order bzw. auf 0), A8
@@ -305,6 +338,8 @@ class _Plan:
     inputs: tuple[search.Skin, ...]
     outcomes_by_input: dict[str, tuple[search.Skin, ...]]
     gold_finishes: tuple[schema_pkg.GoldFinish, ...]
+    gold_inputs: tuple[search.Skin, ...]
+    gold_pool_by_input: dict[str, tuple[schema_pkg.GoldFinish, ...]]
 
 
 def _tradeable(
@@ -323,18 +358,26 @@ def _tradeable(
     )
 
 
-def _plan(schema: schema_pkg.Schema, collection_ids: Sequence[str], p: dict[str, Any]) -> _Plan:
-    """Vorstufen und Outcomes der gewaehlten Collections bestimmen (Umsetzung B)."""
+def _plan(
+    schema: schema_pkg.Schema,
+    collection_ids: Sequence[str],
+    p: dict[str, Any],
+    include_gold: bool,
+) -> _Plan:
+    """Vorstufen, Outcomes und die Gold-Eingabestufe bestimmen (Umsetzung B, Festlegung 18)."""
     all_skins = schema_pkg.to_search_skins(schema)
     phase_none = str(p["phase_variant_none"])
     order = [str(entry) for entry in p["rarity_order"]]
     max_input = order.index(str(p["rarity_max_standard_input"]))
+    gold_rarity = str(p["rarity_gold_input"])
     skins: dict[str, search.Skin] = {}
     collections: dict[str, rules.CollectionInfo] = {}
     outcome_ids: set[str] = set()
     input_ids: set[str] = set()
     outcomes_by_input: dict[str, tuple[search.Skin, ...]] = {}
     gold_finishes: list[schema_pkg.GoldFinish] = []
+    gold_input_ids: set[str] = set()
+    gold_pool_by_input: dict[str, tuple[schema_pkg.GoldFinish, ...]] = {}
     for collection_id in collection_ids:
         if collection_id not in schema.collections:
             raise ValueError(f"Unbekannte Collection: {collection_id!r}")
@@ -344,6 +387,10 @@ def _plan(schema: schema_pkg.Schema, collection_ids: Sequence[str], p: dict[str,
         for skin_id in collection.skin_ids:
             skins[skin_id] = all_skins[skin_id]
         by_rarity = collection.outcomes_by_rarity()
+        if include_gold and collection.gold_pool:
+            for skin in _tradeable(by_rarity.get(gold_rarity, ()), all_skins, phase_none):
+                gold_input_ids.add(skin.skin_id)
+                gold_pool_by_input[skin.skin_id] = collection.gold_pool
         for rarity, skin_ids in by_rarity.items():
             if order.index(str(rarity)) > max_input:
                 continue
@@ -365,21 +412,26 @@ def _plan(schema: schema_pkg.Schema, collection_ids: Sequence[str], p: dict[str,
         inputs=tuple(skins[skin_id] for skin_id in sorted(input_ids)),
         outcomes_by_input=outcomes_by_input,
         gold_finishes=tuple(gold_finishes),
+        gold_inputs=tuple(skins[skin_id] for skin_id in sorted(gold_input_ids)),
+        gold_pool_by_input=gold_pool_by_input,
     )
 
 
 def _check_limits(plan: _Plan, gold_count: int, p: dict[str, Any]) -> None:
-    """3.4: `U_out` und `U_in` gelten vor der ersten Anfrage (Entscheidung 1, Umsetzung G)."""
+    """3.4: `U_out` und `U_in` gelten vor der ersten Anfrage (Entscheidung 1, Festlegung 19).
+
+    Die Covert-Inputs der Gold-Stufe stehen nur bei `include_gold` in `plan.gold_inputs` und
+    zaehlen dann in `universe_max_inputs` mit; `gold_count` sind die Pool-Items (Umsetzung G).
+    """
     max_outcomes = int(p["universe_max_outcomes"])
     if len(plan.outcomes) + gold_count > max_outcomes:
         raise UniverseTooLarge(
             f"Outcomes im Universum: {len(plan.outcomes) + gold_count} > {max_outcomes} (3.4)"
         )
     max_inputs = int(p["universe_max_inputs"])
-    if len(plan.inputs) > max_inputs:
-        raise UniverseTooLarge(
-            f"Input-Skins im Universum: {len(plan.inputs)} > {max_inputs} (3.4)"
-        )
+    inputs = len(plan.inputs) + len(plan.gold_inputs)
+    if inputs > max_inputs:
+        raise UniverseTooLarge(f"Input-Skins im Universum: {inputs} > {max_inputs} (3.4)")
 
 
 class _State:
@@ -418,11 +470,14 @@ def _fetch_outcome_prices(
             state.done.add(name)
 
 
+def _gold_has_range(finish: schema_pkg.GoldFinish) -> bool:
+    """2.3 v7.1: nur ein Finish mit Float-Range hat `outFloat_o` und damit Wear-Stufen."""
+    return finish.min_float is not None and finish.max_float is not None
+
+
 def _gold_stages(finish: schema_pkg.GoldFinish, wears: Sequence[str]) -> tuple[str | None, ...]:
     """2.3 v7.1: ein Item ohne Float-Range hat genau einen Preis, ohne Wear-Stufe."""
-    if finish.min_float is None or finish.max_float is None:
-        return (None,)
-    return tuple(wears)
+    return tuple(wears) if _gold_has_range(finish) else (None,)
 
 
 def _fetch_gold_prices(
@@ -458,6 +513,71 @@ def _float_max(
     return floatcalc.out_float(max(budgets), skin.min_float, skin.max_float)
 
 
+def _gold_float_max(
+    universe: search.Universe,
+    skin: search.Skin,
+    pool: Sequence[schema_pkg.GoldFinish],
+    stage: str,
+) -> float | None:
+    """Float-Budget eines Covert-Inputs (3.3, Festlegung 20); ohne Pool-Preis `None`.
+
+    Ein Pool-Item ohne Float-Range (Vanilla, 2.3 v7.1) setzt keine Wear-Grenze: sein Budget
+    ist die strukturelle Obergrenze von `norm`. Ein Item mit Range folgt der Formel aus 3.3.
+    """
+    budgets: list[float] = []
+    for finish in pool:
+        has_range = _gold_has_range(finish)
+        if search.sell_for_gold(universe, finish.item, stage if has_range else None) <= 0:
+            continue
+        if not has_range:
+            budgets.append(1.0)
+            continue
+        avg_norm_max = floatcalc.avg_norm_max(
+            wear.target_upper(stage), finish.min_float, finish.max_float
+        )
+        if avg_norm_max <= 0:
+            continue
+        budgets.append(min(avg_norm_max, 1.0))
+    if not budgets:
+        return None
+    return floatcalc.out_float(max(budgets), skin.min_float, skin.max_float)
+
+
+def _request_listing_page(
+    skin: search.Skin,
+    stage: str,
+    float_max: float | None,
+    clients: Clients,
+    state: _State,
+    seen_at: str,
+) -> None:
+    """Eine Listing-Seite je (Input-Skin, Ziel-Wear) holen und sichern (Entscheidung 2, 1.3).
+
+    Ohne Float-Budget entfaellt die Anfrage (Umsetzung C). Jedes gesehene Listing geht in die
+    DB, jedes verwertbare zusaetzlich ins Universum; sonst `REASON_NO_LISTINGS` (Umsetzung D).
+    """
+    if float_max is None:
+        return
+    name = _skin_market_hash_name(skin, stage)
+    page = clients.listings.query_listings(name, 0, float_max)
+    if page is None:
+        state.skip(name, REASON_NO_LISTINGS)
+        return
+    usable_seen = False
+    for listing in page.listings:
+        db.upsert_listing(
+            clients.conn,
+            steam_listings.to_db_listing(listing, skin.skin_id, seen_at),
+        )
+        if steam_listings.usable(listing):
+            usable_seen = True
+            state.listings[listing.listing_id] = steam_listings.to_search_listing(
+                listing, skin.skin_id
+            )
+    if not usable_seen:
+        state.skip(name, REASON_NO_LISTINGS)
+
+
 def _fetch_listings(
     plan: _Plan,
     wears: Sequence[str],
@@ -470,34 +590,51 @@ def _fetch_listings(
     for skin in plan.inputs:
         outcomes = plan.outcomes_by_input[skin.skin_id]
         for stage in wears:
-            float_max = _float_max(universe, skin, outcomes, stage)
-            if float_max is None:
-                continue
-            name = _skin_market_hash_name(skin, stage)
-            page = clients.listings.query_listings(name, 0, float_max)
-            if page is None:
-                state.skip(name, REASON_NO_LISTINGS)
-                continue
-            usable_seen = False
-            for listing in page.listings:
-                db.upsert_listing(
-                    clients.conn,
-                    steam_listings.to_db_listing(listing, skin.skin_id, seen_at),
-                )
-                if steam_listings.usable(listing):
-                    usable_seen = True
-                    state.listings[listing.listing_id] = steam_listings.to_search_listing(
-                        listing, skin.skin_id
-                    )
-            if not usable_seen:
-                state.skip(name, REASON_NO_LISTINGS)
+            _request_listing_page(
+                skin,
+                stage,
+                _float_max(universe, skin, outcomes, stage),
+                clients,
+                state,
+                seen_at,
+            )
+
+
+def _fetch_gold_listings(
+    plan: _Plan,
+    wears: Sequence[str],
+    clients: Clients,
+    state: _State,
+    universe: search.Universe,
+    seen_at: str,
+) -> None:
+    """Phase (b) der Gold-Stufe: eine Seite je Covert-Input und Ziel-Wear (Festlegung 18/20)."""
+    for skin in plan.gold_inputs:
+        pool = plan.gold_pool_by_input[skin.skin_id]
+        for stage in wears:
+            _request_listing_page(
+                skin,
+                stage,
+                _gold_float_max(universe, skin, pool, stage),
+                clients,
+                state,
+                seen_at,
+            )
 
 
 def _fetch_buy_orders(
-    plan: _Plan, wears: Sequence[str], clients: Clients, state: _State, now: datetime
+    skins: Sequence[search.Skin],
+    wears: Sequence[str],
+    clients: Clients,
+    state: _State,
+    now: datetime,
 ) -> None:
-    """Phase (c): Orderbuch und Historie je Input-Skin und Ziel-Wear (Entscheidung 2, 10)."""
-    for skin in plan.inputs:
+    """Phase (c): Orderbuch und Historie je Input-Skin und Ziel-Wear (Entscheidung 2, 10).
+
+    Dieselbe Phase traegt die Standard-Inputs und die Covert-Inputs der Gold-Stufe; die
+    Reihenfolge der beiden Aufrufe steht in `build_universe` (Festlegung 18).
+    """
+    for skin in skins:
         for stage in wears:
             name = _skin_market_hash_name(skin, stage)
             book = clients.steam.orderhistogram(name)
@@ -531,6 +668,10 @@ def _all_names(plan: _Plan, wears: Sequence[str], include_gold: bool) -> tuple[s
             for stage in _gold_stages(finish, wears)
         )
     names.extend(_skin_market_hash_name(skin, stage) for skin in plan.inputs for stage in wears)
+    if include_gold:
+        names.extend(
+            _skin_market_hash_name(skin, stage) for skin in plan.gold_inputs for stage in wears
+        )
     return tuple(names)
 
 
@@ -552,12 +693,13 @@ def build_universe(
     """Universum der gewaehlten Collections bauen (3.4) und dabei das Budget halten.
 
     Die Anfragereihenfolge ist Entscheidung 2: erst die Outcome-Preise (mit den Gold-Preisen,
-    Umsetzung G), dann je Input-Skin eine Listing-Seite, dann Orderbuch und Historie. Ist das
+    Umsetzung G), dann je Input-Skin eine Listing-Seite, dann Orderbuch und Historie. Die
+    Gold-Eingabestufe (Covert, Festlegung 18) folgt danach in derselben Ordnung. Ist das
     Budget leer, endet der Scan mit dem bis dahin gebauten Universum (Entscheidung 3);
     geschaetzt wird nichts (CLAUDE.md).
     """
     p = _params()
-    plan = _plan(schema, collection_ids, p)
+    plan = _plan(schema, collection_ids, p, request.include_gold)
     wears = _target_wears(request, p)
     gold_count = len(plan.gold_finishes) if request.include_gold else 0
     _check_limits(plan, gold_count, p)
@@ -574,13 +716,16 @@ def build_universe(
         gold_prices=state.gold_prices,
     )
     before = clients.budget.remaining
+    seen_at = now.isoformat()
     exhausted = False
     try:
         _fetch_outcome_prices(plan, wears, clients, state)
         if request.include_gold:
             _fetch_gold_prices(plan, wears, clients, state)
-        _fetch_listings(plan, wears, clients, state, universe, now.isoformat())
-        _fetch_buy_orders(plan, wears, clients, state, now)
+        _fetch_listings(plan, wears, clients, state, universe, seen_at)
+        _fetch_buy_orders(plan.inputs, wears, clients, state, now)
+        _fetch_gold_listings(plan, wears, clients, state, universe, seen_at)
+        _fetch_buy_orders(plan.gold_inputs, wears, clients, state, now)
     except steam_client.BudgetExhausted:
         exhausted = True
         _mark_budget(_all_names(plan, wears, request.include_gold), state)
@@ -593,7 +738,9 @@ def build_universe(
             buy_orders=tuple(state.buy_orders),
         ),
         outcomes_in_universe=tuple(skin.skin_id for skin in plan.outcomes),
-        inputs_in_universe=tuple(skin.skin_id for skin in plan.inputs),
+        inputs_in_universe=tuple(
+            sorted({skin.skin_id for skin in plan.inputs + plan.gold_inputs})
+        ),
         skipped=tuple(state.skipped),
         budget_exhausted=exhausted,
         requests_used=before - clients.budget.remaining,

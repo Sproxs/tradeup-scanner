@@ -1,0 +1,118 @@
+[
+ {
+  "id": "skin-mix-p250",
+  "name": "P250 | Testlack",
+  "weapon": {
+   "name": "P250"
+  },
+  "category": {
+   "name": "Pistols"
+  },
+  "pattern": {
+   "name": "Testlack"
+  },
+  "min_float": 0,
+  "max_float": 1,
+  "rarity": {
+   "name": "Classified"
+  },
+  "stattrak": false,
+  "souvenir": false,
+  "collections": [
+   {
+    "id": "collection-set-gold-mix",
+    "name": "The Gold Mix Collection"
+   }
+  ],
+  "crates": [
+   {
+    "id": "crate-gold-mix",
+    "name": "Gold Mix Case"
+   }
+  ]
+ },
+ {
+  "id": "skin-mix-awp",
+  "name": "AWP | Testmuster",
+  "weapon": {
+   "name": "AWP"
+  },
+  "category": {
+   "name": "Rifles"
+  },
+  "pattern": {
+   "name": "Testmuster"
+  },
+  "min_float": 0.06,
+  "max_float": 0.8,
+  "rarity": {
+   "name": "Covert"
+  },
+  "stattrak": false,
+  "souvenir": false,
+  "collections": [
+   {
+    "id": "collection-set-gold-mix",
+    "name": "The Gold Mix Collection"
+   }
+  ],
+  "crates": [
+   {
+    "id": "crate-gold-mix",
+    "name": "Gold Mix Case"
+   }
+  ]
+ },
+ {
+  "id": "knife-mix-bayonet-testfade",
+  "name": "★ Bayonet | Testfade",
+  "weapon": {
+   "name": "Bayonet"
+  },
+  "category": {
+   "name": "Knives"
+  },
+  "pattern": {
+   "name": "Testfade"
+  },
+  "min_float": 0,
+  "max_float": 1,
+  "rarity": {
+   "name": "Covert"
+  },
+  "stattrak": false,
+  "souvenir": false,
+  "collections": [],
+  "crates": [
+   {
+    "id": "crate-gold-mix",
+    "name": "Gold Mix Case"
+   }
+  ]
+ },
+ {
+  "id": "knife-mix-karambit-vanilla",
+  "name": "★ Karambit",
+  "weapon": {
+   "name": "Karambit"
+  },
+  "category": {
+   "name": "Knives"
+  },
+  "pattern": null,
+  "min_float": null,
+  "max_float": null,
+  "rarity": {
+   "name": "Covert"
+  },
+  "stattrak": false,
+  "souvenir": false,
+  "collections": [],
+  "crates": [
+   {
+    "id": "crate-gold-mix",
+    "name": "Gold Mix Case"
+   }
+  ]
+ }
+]

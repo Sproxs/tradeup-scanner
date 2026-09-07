@@ -140,14 +140,13 @@ K.  Pfade sind Eingaben: `OSError` (darunter `FileNotFoundError`) beim Lesen des
     und meldet ihn mit dem Pfad als Exit 3 - wie jeder inhaltlich fehlerhafte Snapshot
     (Festlegung F).
 
-Bekannte Einschraenkung (Schritt 13c)
-=====================================
+Gold-Kandidaten (seit Schritt 13c)
+==================================
 
-`--gold` fragt die Gold-Preise ab, kann aber bis Schritt 13c keinen Gold-Kandidaten
-liefern, weil die Pipeline keine Covert-Inputs holt: `pipeline._plan` beschafft Listings nur
-fuer Vorstufen bis `rarity_max_standard_input`. Der 5er-Pfad bekommt aus der Pipeline also
-nie Input-Listings; die Anzeige eines Gold-Kandidaten ist hier trotzdem vollstaendig
-umgesetzt (Paper-Trading-Hinweis nach A1, `float_unknown`, Float-Budget je Slot, 3.5).
+`--gold` fragt die Preise des Gold-Pools ab und seit Schritt 13c auch die Covert-Inputs
+(Listings und Orderbuecher der Rarity `rarity_gold_input`, `pipeline._fetch_gold_listings`).
+Ein Gold-Kandidat entsteht damit End-to-End; die Anzeige bleibt unveraendert
+(Paper-Trading-Hinweis nach A1, `float_unknown`, Float-Budget je Slot, 3.5).
 
 Beruehrte Annahmen aus Anhang A: A1 (5er-Pfad nur Paper-Trading - deshalb `--gold`
 standardmaessig aus und der Hinweis je Gold-Kandidat), A6 (`r` bleibt der pessimistische
