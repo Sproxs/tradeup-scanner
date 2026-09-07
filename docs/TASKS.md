@@ -22,6 +22,7 @@ Commit existiert. Status: `[ ]` offen, `[x]` fertig.
 | 12b | `search.py` (5er-Gold-Pfad) | 2.1, 2.3 (v7.1), 3.3 | Mini-Universum mit 5er-Contract: Vanilla-Outcome mit `sell` ohne Wear, `outFloat` = `float_unknown`, Summe P exakt 1, Gold-Abschlag L; nur Paper-Trading (A1) ✓ (StatTrak-Handschuhfilter und phase_variant im Gold-Pool offen) | [x] |
 | 13a | `pipeline.py` | Nutzerfluss 2–4, 3.4 | Universum aus Schema (Collections nach Vorgabe) + Preise/Listings/Orders über die Clients, Budget je Scan, Listings in DB; End-to-End gegen Fixtures (Safari Mesh real, Rest synthetisch im Originalformat) ✓ (automatische Universumsauswahl nach Volumen × Preis offen) | [x] |
 | 13b | CLI `scan` | Nutzerfluss 1, 5 | Argumente (C_max, HR_min, Collections, Optionen), Ausgabe je Kandidat, `nameid add/list`; End-to-End gegen Fixtures | [ ] |
+| 13c | `pipeline.py` (5er-Inputs) | 2.1, 3.3, v7.1 #23 | Covert-Skins als Input-Stufe fuer den Gold-Pfad: `_plan` holt Listings/Buy-Orders auch fuer `rarity_gold_input`, wenn `include_gold`; End-to-End-Gold-Kandidat gegen Fixtures. **Offen**: heute liefert die Pipeline nie Covert-Inputs, `--gold` kann daher keinen Kandidaten erzeugen | [ ] |
 | 14 | UI | Nutzerfluss | — | [ ] |
 
 ## Aufgabenprompt Schritt 1 (zum Einfügen in Claude Code)
