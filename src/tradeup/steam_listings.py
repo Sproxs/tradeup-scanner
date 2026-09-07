@@ -1,5 +1,6 @@
-"""Schritt 10 - Float-Aufloesung ueber die Steam-Listing-Seite. Spezifikation: docs/PLAN.md
-1.3, Aenderungsprotokoll v7.1 #22, 3.4, 3.2 Weg B1.
+"""Schritte 10 und 10b - Float-Aufloesung ueber den Steam-Market. Spezifikation: docs/PLAN.md
+1.3, Aenderungsprotokoll v7.1 #22 (Listing-Seite als HTML) und #23 (Query-Actions), 3.4,
+3.2 Weg B1, 3.3.
 
 Plan-Wortlaut, der hier umgesetzt wird:
 
@@ -28,7 +29,28 @@ v7.1 #22 (Nutzerentscheidung 07.09.2026), vollstaendig:
     Wear-Stufe; bis dahin werden Seiten in Preisreihenfolge gelesen, Anfragebudget nach 3.4
     ('Listing-Seiten'), Cache-TTL `price_cache_ttl_min.listings`."
 
+v7.1 #23 (Nutzerentscheidung 07.09.2026), der hier umgesetzte Teil:
+
+    "3.1/1.3/3.4: Steam-Beta-Market Query-Actions als Primaerweg: ... Aktionen:
+    `QueryListingsForItem` (qp = `[{appid, strItemName, filters, accessoryFilters,
+    propertyFilters, start}]`; `propertyFilters` = `AssetPropertyFilter {property_id,
+    float_min, float_max, int_min, int_max}`, Wear-Property-ID aus dem
+    `AssetPropertySchema`; serverseitiger Float-Bereichsfilter fuer Weg B1; `strItemName`
+    akzeptiert nur die Gruppen-ID `G...`, die je Market-Hash-Name ueber `QueryDescription`
+    (qp = `[appid, market_hash_name]` -> `market_bucket_group_id`) ermittelt und persistent
+    in `market_groups` gehalten wird; die Wear-/Paintseed-Property-IDs werden einmalig aus
+    dem `AssetPropertySchema` der Listing-Seite gelesen und in `asset_properties`
+    persistiert) ... Die Alt-Endpunkte (..., Listing-Seite als HTML) bleiben Fallback ...
+    Jede Query-Action zaehlt als eine Steam-Anfrage (3.4), Cache-TTL je Aktion nach
+    `price_cache_ttl_min` (`listings`, ...). Facetten-Filter (`filters`) sind ungeklaert und
+    werden nicht verwendet."
+
+3.3: "avgNorm_max = (upper(w) - epsilon - min_o) / (max_o - min_o)". Der `float_max` der
+Anfrage ist die Umkehrung davon auf der Input-Range (`floatcalc.out_float`) und kommt vom
+Aufrufer; dieses Modul rechnet ihn nicht aus.
+
 3.4 "Anfragebudget und Universum": "... Rest fuer Listing-Seiten und `pricehistory`-Nachladen."
+Jede Query-Action, jede Description-Anfrage und jede Seitenanfrage ist eine Steam-Anfrage.
 
 3.2 Weg B1: "C_in = Summe Kaeuferpreis der n guenstigsten aufgeloesten Listings mit
 norm <= Float-Budget." Der Kaeuferpreis ist auf der Seite `unPrice + unFee`.
@@ -40,8 +62,13 @@ Signaturen:
     MARKET_STEAM: str        Wert von `listings.marketplace` (1.3).
     WEAR_PROPERTY_NAME / SEED_PROPERTY_NAME: str
                              Bezeichner des Steam-`AssetPropertySchema` (Entscheidung 4).
-    REASON_TRANSPORT_ERROR / REASON_PARSE_ERROR: str
+    REASON_TRANSPORT_ERROR / REASON_PARSE_ERROR / REASON_NO_GROUP_ID /
+    REASON_NO_PROPERTY_IDS: str
                              Gruende in `ListingsClient.unavailable`.
+    ACTION_DESCRIPTION: str  Query-Action `QueryDescription` (#23, Entscheidung 17); die
+                             Aktion `QueryListingsForItem` und der URL-Bau kommen aus
+                             `steam_client` (`ACTION_LISTINGS`, `ACTIONS_PATH`,
+                             `query_action_url`).
 
     class ListingPageError(ValueError)
     listing_page_url(market_hash_name, start: int, count: int | None = None) -> str
@@ -54,14 +81,23 @@ Signaturen:
         inspect_link)
     @dataclass(frozen=True) ListingPage(start, total_count, more, listings)
     parse_listing_page(html: str) -> ListingPage
+    listings_query_args(group_id, start: int, wear_property_id: int,
+        float_max: float | None = None) -> dict        # qp-Argumente aus #23
+    parse_description_group(body: str) -> tuple[str, str | None]   # (group_id, bucket_id)
+    parse_listings_response(body: str, ids: PropertyIds) -> ListingPage
     usable(listing: MarketListing) -> bool
     to_search_listing(listing: MarketListing, skin_id: str) -> search.SteamListing
     to_db_listing(listing: MarketListing, skin_id: str, seen_at: str) -> db.Listing
     class ListingsClient:
-        ListingsClient(conn, transport, now, budget)
+        ListingsClient(conn, transport, now, budget, query_transport=None)
         .unavailable: dict[tuple[str, str], str]    # (market_hash_name, endpunkt) -> Grund
         .fetch_page(market_hash_name, start=0, count=None) -> ListingPage | None
         .iter_listings(market_hash_name, max_pages, count=None) -> Iterator[MarketListing]
+        .group_id(market_hash_name) -> str | None              # DB oder QueryDescription
+        .resolve_property_ids(market_hash_name) -> PropertyIds | None    # DB oder Seite
+        .query_listings(market_hash_name, start=0, float_max=None) -> ListingPage | None
+        .iter_query_listings(market_hash_name, max_pages, float_max=None)
+            -> Iterator[MarketListing]
 
     _params() -> dict: einziger Zugriff des Moduls auf params.yaml.
 
@@ -121,6 +157,49 @@ Entscheidungen (1-3 vom Teamleiter, 4-16 aus dem Gate-Test; pessimistisch, CLAUD
 16. Im Modul steht keine Zahl ausser 0 und 1 (strukturelle Indizes und Schrittweiten): weder
     die appid noch eine Property-Id noch eine Seitengroesse.
 
+Entscheidungen zu Schritt 10b (1-6 vom Teamleiter, 17-25 aus dem Gate-Test; pessimistisch):
+
+17. `ACTION_DESCRIPTION` steht hier, nicht in `steam_client`: nur dieses Modul braucht die
+    Aktion. Pfad und URL-Bau kommen aus `steam_client` - es gibt keinen zweiten URL-Bauer.
+18. `resolve_property_ids` bekommt den Market-Hash-Name: ohne Namen liesse sich keine
+    Seiten-URL bauen, und eine im Modul hinterlegte Beispielseite waere ein geratener Wert.
+    Die Ids selbst sind global und liegen ohne Namen in `asset_properties`.
+19. Die Reihenfolge in `query_listings` ist Gruppe -> Property-Ids -> Listings; verbindlich
+    sind nur Anzahl und Inhalt der Anfragen (Budget nach 3.4), nicht die Reihenfolge.
+20. Gruende: `REASON_NO_GROUP_ID` (keine Gruppen-ID, auch ohne `query_transport`) und
+    `REASON_NO_PROPERTY_IDS` (Wear-/Seed-Id unbekannt), beide unter
+    `(market_hash_name, ENDPOINT_LISTINGS)`, damit die Universumsauswahl den Skin sieht.
+21. `QueryDescription` kommt nicht in `api_cache`: das Ergebnis steht dauerhaft in
+    `market_groups` und hat keine TTL (die Gruppe eines Items aendert sich nicht). Gecacht
+    wird nur die Listings-Antwort.
+22. Der Cache-Schluessel der Query-Antwort traegt das Aktions-Praefix
+    (`f"{ACTION_LISTINGS}|{name}|{start}|{float_max!r}"`, Teamleiter-Entscheidung): sonst
+    fiele er fuer `float_max=None` mit dem HTML-Schluessel `f"{name}|{start}|{count}"` aus
+    Schritt 10 zusammen, obwohl der eine Eintrag JSON und der andere HTML enthaelt.
+23. Ohne `query_transport` liefert `query_listings` die HTML-Seite, auch wenn ein
+    `float_max` uebergeben wurde: der Fallback kennt keinen serverseitigen Filter, und die
+    exakte Pruefung `norm <= avgNorm_max` (3.3) liegt ohnehin beim Aufrufer. Ein Weglassen
+    des Fallbacks waere dagegen ein Datenverlust (#23: HTML bleibt Fallback).
+24. Im Modul steht weiterhin keine Zahl ausser 0 und 1 (Entscheidung 16): `float_min` ist
+    die strukturelle 0 des Filters, `start` beginnt strukturell bei 0.
+25. Ein Cache-Eintrag, der sich mit dem erwarteten Format nicht lesen laesst, gilt als
+    Fehltreffer und wird neu geholt (nie als leeres Ergebnis durchgereicht) - in beide
+    Richtungen, HTML unter einem Query-Schluessel und umgekehrt.
+
+Befunde aus den realen Fixtures (Gate-Test Schritt 10b):
+
+F. Der Float-Filter ist nur eine Vorauswahl: der Server rechnet float32. Jede Nutzung prueft
+   anschliessend `floatcalc.norm(float_text, min_i, max_i) <= avgNorm_max` exakt (3.3); in
+   der Stichprobe `float_max = 0.07` erfuellen alle 20 Listings beide Bedingungen.
+G. Die Antwort ist nicht streng nach Kaeuferpreis sortiert (mehrere Inversionen, vermutlich
+   sortiert der Server in der Ursprungswaehrung des Listings). Kein Modul darf sich auf die
+   Reihenfolge verlassen; 3.2 B1 ("n guenstigste") sortiert selbst.
+H. `float_value` kommt in der Query-Action als rohe JSON-Zahl. Nur `parse_float=str` (in
+   `steam_client._load`) haelt den Originaltext; ein `float()`-Zwischenschritt waere ein
+   Verstoss gegen CLAUDE.md.
+I. Die Listing-Struktur der Query-Action ist mit der SSR-Seite deckungsgleich, inklusive der
+   Inspect-Link-Vorlage. Deshalb teilen sich beide Wege `_parse_page` und `_parse_listing`.
+
 Beruehrte Annahme aus Anhang A: A8 ("Steam-Float == In-Game-Float") bleibt offen. Dieses
 Modul reicht den Originaltext der Seite unveraendert durch; ob er dem In-Game-Wert
 entspricht, muss der Nutzer an zehn Stichproben pruefen (Gate 1.3).
@@ -136,7 +215,15 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from tradeup import db, params, search
-from tradeup.steam_client import RequestBudget, _check_aware, _check_int
+from tradeup.steam_client import (
+    ACTION_LISTINGS,
+    ACTIONS_PATH,
+    RequestBudget,
+    _check_aware,
+    _check_int,
+    parse_query_response,
+    query_action_url,
+)
 
 ENDPOINT_LISTINGS = "listings"
 """Endpunktname der Listing-Seiten (#22); Schluessel in `price_cache_ttl_min` und `api_cache`."""
@@ -150,8 +237,13 @@ WEAR_PROPERTY_NAME = "#attr_set_item_texture_wear"
 SEED_PROPERTY_NAME = "#attr_set_item_texture_seed"
 """Bezeichner der Paintseed-Property im `AssetPropertySchema` der Seite (Entscheidung 4)."""
 
+ACTION_DESCRIPTION = "QueryDescription"
+"""Query-Action, die zu einem Market-Hash-Name die Gruppen-ID `G...` liefert (#23, 17)."""
+
 REASON_TRANSPORT_ERROR = "Transportfehler"
 REASON_PARSE_ERROR = "Listing-Seite nicht lesbar (v7.1 #22)"
+REASON_NO_GROUP_ID = "Gruppen-ID unbekannt (v7.1 #23)"
+REASON_NO_PROPERTY_IDS = "Property-Ids unbekannt (v7.1 #23)"
 
 _LISTINGS_BASE = "https://steamcommunity.com/market/listings/"
 
@@ -164,6 +256,10 @@ _SCHEMA_QUERY = "AssetPropertySchema"
 
 _PLACEHOLDER = re.compile(r"%propid:(\d+)%")
 """Platzhalter in `description.actions[*].link` (Entscheidung 12)."""
+
+_GROUP_ID_FIELD = "market_bucket_group_id"
+_BUCKET_ID_FIELD = "market_bucket_id"
+"""Felder der `QueryDescription`-Nutzlast (#23, Entscheidung 1)."""
 
 
 def _params() -> dict[str, Any]:
@@ -204,6 +300,89 @@ def listing_page_url(market_hash_name: str, start: int, count: int | None = None
     quoted = urllib.parse.quote(market_hash_name, safe="")
     query = urllib.parse.urlencode(pairs, quote_via=urllib.parse.quote)
     return f"{_LISTINGS_BASE}{appid}/{quoted}?{query}"
+
+
+# --- Argumente der Query-Actions (v7.1 #23) -----------------------------------------------------
+
+def _check_positive_id(value: Any, name: str) -> int:
+    """Eine Property-Id ist `int` und positiv; 0 waere ein stillschweigendes "unbekannt"."""
+    _check_int(value, name)
+    if value <= 0:
+        raise ValueError(f"{name} muss positiv sein: {value}")
+    return value
+
+
+def _check_float_max(value: Any) -> float:
+    """Obergrenze des Float-Filters: eine Zahl, nicht negativ (Entscheidung 3).
+
+    Ein Text oder ein Flag waere eine geratene Anfrage; `bool` ist keine Zahl (CLAUDE.md).
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TypeError(f"float_max muss eine Zahl sein, nicht {type(value).__name__}")
+    if value < 0:
+        raise ValueError(f"float_max darf nicht negativ sein: {value}")
+    return value
+
+
+def listings_query_args(
+    group_id: str,
+    start: int,
+    wear_property_id: int,
+    float_max: float | None = None,
+) -> dict[str, Any]:
+    """Argumente von `QueryListingsForItem` (#23): ein Objekt, wie die Fixtures es zeigen.
+
+    `strItemName` ist die Gruppen-ID `G...` (Entscheidung 1: Hash-Name und Bucket-Id liefern
+    nichts), `propertyFilters` traegt genau einen `AssetPropertyFilter` mit der Wear-Id aus
+    dem Schema (Entscheidung 2). Ohne `float_max` bleibt der Filter leer; `float_min` ist die
+    strukturelle 0. Facetten-Filter (`filters`) bleiben leer (#23: ungeklaert).
+    """
+    _text(group_id, "group_id")
+    if not group_id:
+        raise ValueError("group_id darf nicht leer sein")
+    _check_int(start, "start")
+    if start < 0:
+        raise ValueError(f"start darf nicht negativ sein: {start}")
+    _check_positive_id(wear_property_id, "wear_property_id")
+    property_filters: dict[str, Any] = {}
+    if float_max is not None:
+        property_filters[str(wear_property_id)] = {
+            "property_id": wear_property_id,
+            "float_min": 0,
+            "float_max": _check_float_max(float_max),
+        }
+    return {
+        "appid": int(_params()["steam_appid"]),
+        "strItemName": group_id,
+        "filters": {},
+        "accessoryFilters": {},
+        "propertyFilters": property_filters,
+        "start": start,
+    }
+
+
+def parse_description_group(body: str) -> tuple[str, str | None]:
+    """`QueryDescription` lesen: `(group_id, bucket_id)` des Market-Hash-Namens (#23).
+
+    Ohne Gruppen-ID ist die Antwort unbrauchbar - `strItemName` waere sonst geraten
+    (Entscheidung 1). Die Bucket-Id gilt je Wear-Stufe und ist nur Beleg: fehlt sie, steht
+    dort `None`; ein leerer oder andersartiger Wert bleibt ein Fehler.
+    """
+    try:
+        data = parse_query_response(body)
+    except (ValueError, TypeError) as error:
+        raise ListingPageError(f"QueryDescription nicht lesbar: {error}") from error
+    if not isinstance(data, dict):
+        raise ListingPageError(f"QueryDescription ohne Objekt: {type(data).__name__}")
+    group_id = data.get(_GROUP_ID_FIELD)
+    if not isinstance(group_id, str) or not group_id:
+        raise ListingPageError(f"{_GROUP_ID_FIELD} fehlt oder ist leer: {group_id!r}")
+    bucket_id = data.get(_BUCKET_ID_FIELD)
+    if bucket_id is None:
+        return group_id, None
+    if not isinstance(bucket_id, str) or not bucket_id:
+        raise ListingPageError(f"{_BUCKET_ID_FIELD} ist unlesbar: {bucket_id!r}")
+    return group_id, bucket_id
 
 
 # --- SSR-JSON aus der Seite (#22) ---------------------------------------------------------------
@@ -427,6 +606,27 @@ def _parse_listing(raw: dict[str, Any], ids: PropertyIds) -> MarketListing:
     )
 
 
+def _parse_page(page: Any, ids: PropertyIds) -> ListingPage:
+    """Ein Seiten-Dict lesen; beide Wege teilen sich diese Logik (Befund I, Entscheidung 4).
+
+    Das Dict kommt entweder aus dem SSR-JSON der Seite (#22) oder aus der Nutzlast von
+    `QueryListingsForItem` (#23): Kopf und Listings sind deckungsgleich.
+    """
+    try:
+        start = _check_int(page["start"], "start")
+        total_count = _check_int(page["total_count"], "total_count")
+        more = page["more"]
+        raw_listings = page["listings"]
+    except (KeyError, TypeError, IndexError) as error:
+        raise ListingPageError(f"Seite nicht lesbar: {error}") from error
+    if not isinstance(more, bool):
+        raise ListingPageError(f"`more` ist kein Wahrheitswert: {more!r}")
+    if not isinstance(raw_listings, list):
+        raise ListingPageError(f"`listings` ist keine Liste: {type(raw_listings).__name__}")
+    listings = tuple(_parse_listing(raw, ids) for raw in raw_listings)
+    return ListingPage(start=start, total_count=total_count, more=more, listings=listings)
+
+
 def parse_listing_page(html: str) -> ListingPage:
     """Die ganze Seite lesen; jeder Fehler macht die ganze Seite unbrauchbar (#22).
 
@@ -438,16 +638,25 @@ def parse_listing_page(html: str) -> ListingPage:
     query = _find_query(query_data, _MARKET_QUERY)
     try:
         page = query["state"]["data"]["pages"][0]
-        start = _check_int(page["start"], "start")
-        total_count = _check_int(page["total_count"], "total_count")
-        more = page["more"]
-        raw_listings = page["listings"]
     except (KeyError, TypeError, IndexError) as error:
         raise ListingPageError(f"Seite nicht lesbar: {error}") from error
-    if not isinstance(more, bool):
-        raise ListingPageError(f"`more` ist kein Wahrheitswert: {more!r}")
-    listings = tuple(_parse_listing(raw, ids) for raw in raw_listings)
-    return ListingPage(start=start, total_count=total_count, more=more, listings=listings)
+    return _parse_page(page, ids)
+
+
+def parse_listings_response(body: str, ids: PropertyIds) -> ListingPage:
+    """Antwort von `QueryListingsForItem` lesen (#23, Entscheidung 4).
+
+    `{"data": {start, total_count, more, listings}}`; die Property-Ids kommen vom Aufrufer,
+    weil die Antwort kein `AssetPropertySchema` mitliefert (Entscheidung 2). Jeder Fehler
+    macht die ganze Antwort unbrauchbar (#22) - es wird nichts geraten.
+    """
+    try:
+        data = parse_query_response(body)
+    except (ValueError, TypeError) as error:
+        raise ListingPageError(f"Listings-Antwort nicht lesbar: {error}") from error
+    if not isinstance(data, dict):
+        raise ListingPageError(f"Listings-Antwort ohne Objekt: {type(data).__name__}")
+    return _parse_page(data, ids)
 
 
 # --- Uebergabe an search und db (1.3) -----------------------------------------------------------
@@ -484,14 +693,24 @@ def to_db_listing(listing: MarketListing, skin_id: str, seen_at: str) -> db.List
     )
 
 
-# --- Client mit Cache und Budget (3.4, v7.1 #21/#22) --------------------------------------------
+# --- Client mit Cache und Budget (3.4, v7.1 #21/#22/#23) ----------------------------------------
+
+def _read_or_none(read: Callable[[str], Any], body: str) -> Any:
+    """Antworttext lesen; ist er unbrauchbar, ist er kein Treffer (Entscheidung 25)."""
+    try:
+        return read(body)
+    except ListingPageError:
+        return None
+
 
 class ListingsClient:
-    """Listing-Seiten holen, mit DB-Cache (v7.1 #21) und Anfragebudget (3.4).
+    """Listings holen, mit DB-Cache (v7.1 #21) und Anfragebudget (3.4).
 
     `transport` ist eine Funktion URL -> Antworttext (Entscheidung 3), `now` eine Uhr ohne
-    Argumente. Ausfaelle landen in `unavailable` und beenden den Scan nicht; nur
-    `BudgetExhausted` schlaegt durch.
+    Argumente. `query_transport` ist der zweite Transport fuer die Query-Actions aus v7.1 #23
+    (eigener Header, `steam_client.urllib_query_transport`); ohne ihn verhaelt sich der
+    Client genau wie in Schritt 10 und liest nur die HTML-Seite. Ausfaelle landen in
+    `unavailable` und beenden den Scan nicht; nur `BudgetExhausted` schlaegt durch.
     """
 
     def __init__(
@@ -500,11 +719,13 @@ class ListingsClient:
         transport: Callable[[str], str],
         now: Callable[[], datetime],
         budget: RequestBudget,
+        query_transport: Callable[[str], str] | None = None,
     ) -> None:
         self._conn = conn
         self._transport = transport
         self._now = now
         self._budget = budget
+        self._query_transport = query_transport
         self.unavailable: dict[tuple[str, str], str] = {}
 
     def _current_time(self) -> datetime:
@@ -524,6 +745,15 @@ class ListingsClient:
         """Cache-Schluessel je Seite (Entscheidung 15)."""
         return f"{market_hash_name}|{start}|{count}"
 
+    @staticmethod
+    def _query_key(market_hash_name: str, start: int, float_max: float | None) -> str:
+        """Cache-Schluessel je Query-Antwort (Entscheidung 5 und 22).
+
+        Das Aktions-Praefix trennt die JSON-Antwort vom HTML-Eintrag derselben Seite, `repr`
+        macht den Schluessel reproduzierbar und unterscheidet `None` von `0.0`.
+        """
+        return f"{ACTION_LISTINGS}|{market_hash_name}|{start}|{float_max!r}"
+
     def _cached_body(self, key: str, now: datetime) -> str | None:
         """Frischen Cache-Eintrag holen; die TTL-Grenze ist exklusiv (Schritt 9)."""
         cached = db.get_cached(self._conn, ENDPOINT_LISTINGS, key)
@@ -535,43 +765,174 @@ class ListingsClient:
             return body
         return None
 
-    def _parse(self, market_hash_name: str, body: str) -> ListingPage | None:
-        """Seite lesen; ein Parse-Fehler macht die ganze Seite unbrauchbar (#22)."""
+    def _fetched(
+        self,
+        market_hash_name: str,
+        key: str,
+        url: str,
+        transport: Callable[[str], str],
+        now: datetime,
+        read: Callable[[str], Any],
+    ) -> Any:
+        """Antwort aus dem Cache oder frisch, fuer beide Wege gleich (v7.1 #21, 3.4).
+
+        Reihenfolge wie in Schritt 9: ein frischer, lesbarer Cache-Treffer kostet weder
+        Budget noch Anfrage; sonst erst `budget.spend()` (3.4), dann der Transport. Ein
+        Cache-Eintrag im falschen Format zaehlt als Fehltreffer (Entscheidung 25), ein
+        Transportfehler und eine unbrauchbare Antwort werden vermerkt und nicht gecacht;
+        `BudgetExhausted` beendet den Scan.
+        """
+        cached = self._cached_body(key, now)
+        if cached is not None:
+            parsed = _read_or_none(read, cached)
+            if parsed is not None:
+                return parsed
+        self._budget.spend()
         try:
-            return parse_listing_page(body)
-        except ListingPageError:
+            body = transport(url)
+        except Exception:  # noqa: BLE001 - jeder Transportfehler ist ein Ausfall (3.4)
+            self._mark(market_hash_name, REASON_TRANSPORT_ERROR)
+            return None
+        parsed = _read_or_none(read, body)
+        if parsed is None:
             self._mark(market_hash_name, REASON_PARSE_ERROR)
             return None
+        db.put_cached(self._conn, ENDPOINT_LISTINGS, key, now.isoformat(), body)
+        return parsed
 
     def fetch_page(
         self, market_hash_name: str, start: int = 0, count: int | None = None
     ) -> ListingPage | None:
-        """Eine Listing-Seite, aus dem Cache oder frisch; `None` bei jedem Ausfall.
+        """Eine Listing-Seite (HTML, #22), aus dem Cache oder frisch; `None` bei Ausfall."""
+        return self._fetched(
+            market_hash_name,
+            self._key(market_hash_name, start, count),
+            listing_page_url(market_hash_name, start, count),
+            self._transport,
+            self._current_time(),
+            parse_listing_page,
+        )
 
-        Reihenfolge wie in Schritt 9: ein frischer Cache-Treffer kostet weder Budget noch
-        Anfrage; sonst erst `budget.spend()` (3.4), dann der Transport. Ein Transportfehler
-        und eine unbrauchbare Seite werden vermerkt und nicht gecacht; `BudgetExhausted`
-        beendet den Scan.
+    # --- Query-Actions (v7.1 #23) ---------------------------------------------------------
+
+    def group_id(self, market_hash_name: str) -> str | None:
+        """Gruppen-ID `G...` des Namens: aus der DB, sonst ueber `QueryDescription` (#23).
+
+        Nur die Gruppen-ID ist als `strItemName` brauchbar (Entscheidung 1). Sie ist stabil
+        und wird deshalb ohne TTL in `market_groups` gehalten, nicht in `api_cache`
+        (Entscheidung 21): einmal ermittelt, keine zweite Anfrage. Ohne Query-Transport und
+        bei jedem Ausfall ist das Ergebnis `None` mit Grund - es wird kein Name geraten.
         """
+        known = db.get_market_group(self._conn, market_hash_name)
+        if known is not None:
+            return known[0]
+        if self._query_transport is None:
+            self._mark(market_hash_name, REASON_NO_GROUP_ID)
+            return None
         now = self._current_time()
-        key = self._key(market_hash_name, start, count)
-        url = listing_page_url(market_hash_name, start, count)
-        body = self._cached_body(key, now)
-        if body is not None:
-            page = self._parse(market_hash_name, body)
-            if page is not None:
-                return page
+        url = query_action_url(
+            ACTIONS_PATH, ACTION_DESCRIPTION, [int(_params()["steam_appid"]), market_hash_name]
+        )
         self._budget.spend()
         try:
-            body = self._transport(url)
+            body = self._query_transport(url)
         except Exception:  # noqa: BLE001 - jeder Transportfehler ist ein Ausfall (3.4)
-            self._mark(market_hash_name, REASON_TRANSPORT_ERROR)
+            self._mark(market_hash_name, REASON_NO_GROUP_ID)
             return None
-        page = self._parse(market_hash_name, body)
-        if page is None:
+        try:
+            group, bucket = parse_description_group(body)
+        except ListingPageError:
+            self._mark(market_hash_name, REASON_NO_GROUP_ID)
             return None
-        db.put_cached(self._conn, ENDPOINT_LISTINGS, key, now.isoformat(), body)
-        return page
+        db.set_market_group(self._conn, market_hash_name, group, bucket, now.isoformat())
+        return group
+
+    def resolve_property_ids(self, market_hash_name: str) -> PropertyIds | None:
+        """Wear- und Paintseed-Id: aus der DB, sonst aus dem Schema der Seite (#23).
+
+        Die Query-Antwort liefert kein `AssetPropertySchema` (Entscheidung 2), deshalb kommen
+        die Ids aus der SSR-Seite dieses Namens (Entscheidung 18: ohne Namen gaebe es keine
+        URL) und bleiben in `asset_properties`. Fehlt eine der beiden Ids, wird neu gelesen -
+        halbe Kenntnis ist keine Kenntnis; ein Ausfall ist `None` mit Grund.
+        """
+        wear = db.get_asset_property(self._conn, WEAR_PROPERTY_NAME)
+        seed = db.get_asset_property(self._conn, SEED_PROPERTY_NAME)
+        if wear is not None and seed is not None:
+            return PropertyIds(wear=wear, paintseed=seed)
+        now = self._current_time()
+        start = 0
+        ids = self._fetched(
+            market_hash_name,
+            self._key(market_hash_name, start, None),
+            listing_page_url(market_hash_name, start),
+            self._transport,
+            now,
+            lambda body: property_ids(extract_query_data(body)),
+        )
+        if ids is None:
+            self._mark(market_hash_name, REASON_NO_PROPERTY_IDS)
+            return None
+        stamp = now.isoformat()
+        db.set_asset_property(self._conn, WEAR_PROPERTY_NAME, ids.wear, stamp)
+        db.set_asset_property(self._conn, SEED_PROPERTY_NAME, ids.paintseed, stamp)
+        return ids
+
+    def query_listings(
+        self,
+        market_hash_name: str,
+        start: int = 0,
+        float_max: float | None = None,
+    ) -> ListingPage | None:
+        """Eine Seite ueber `QueryListingsForItem`, mit serverseitigem Float-Filter (#23).
+
+        Ablauf: Gruppen-ID (DB oder `QueryDescription`), Property-Ids (DB oder Seite), dann
+        die Query-Action mit `float_max` als Obergrenze des Input-Floats. Ohne
+        `query_transport` bleibt die HTML-Seite der Weg (#23: "Listing-Seite als HTML bleibt
+        Fallback"); sie kennt keinen Filter, die exakte Pruefung `norm <= avgNorm_max` liegt
+        ohnehin beim Aufrufer (Entscheidungen 3 und 23).
+        """
+        if self._query_transport is None:
+            return self.fetch_page(market_hash_name, start)
+        now = self._current_time()
+        group = self.group_id(market_hash_name)
+        if group is None:
+            return None
+        ids = self.resolve_property_ids(market_hash_name)
+        if ids is None:
+            return None
+        args = listings_query_args(group, start, ids.wear, float_max)
+        return self._fetched(
+            market_hash_name,
+            self._query_key(market_hash_name, start, float_max),
+            query_action_url(ACTIONS_PATH, ACTION_LISTINGS, [args]),
+            self._query_transport,
+            now,
+            lambda body: parse_listings_response(body, ids),
+        )
+
+    def iter_query_listings(
+        self,
+        market_hash_name: str,
+        max_pages: int,
+        float_max: float | None = None,
+    ) -> Iterator[MarketListing]:
+        """Listings ueber mehrere Query-Seiten; der Filter gilt auf jeder Seite (#23).
+
+        Abbruch wie in Entscheidung 14: `more == False`, `max_pages`, unbrauchbare Antwort,
+        Seite ohne Listings (kein Fortschritt -> keine Endlosschleife).
+        """
+        _check_int(max_pages, "max_pages")
+        start = 0
+        seen_pages = 0
+        while seen_pages < max_pages:
+            page = self.query_listings(market_hash_name, start, float_max)
+            seen_pages += 1
+            if page is None or not page.listings:
+                return
+            yield from page.listings
+            if not page.more:
+                return
+            start += len(page.listings)
 
     def iter_listings(
         self, market_hash_name: str, max_pages: int, count: int | None = None

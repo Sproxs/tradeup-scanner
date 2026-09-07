@@ -32,8 +32,15 @@ Aenderungsprotokoll v7.1 #21 (zu 3.1/1.2): "Cache der Endpunkt-Antworten mit den
 `price_cache_ttl_min` liegt persistent in der DB (Tabelle `api_cache`), damit das
 Anfragebudget je Scan (3.4) ueber Scans hinweg gilt."
 
-    item_nameids: market_hash_name, item_nameid, recorded_at, source
-    api_cache:    endpoint, key, fetched_at, body
+Aenderungsprotokoll v7.1 #23 (zu 3.1/1.3/1.2): "`strItemName` akzeptiert nur die Gruppen-ID
+`G...`, die je Market-Hash-Name ueber `QueryDescription` ... ermittelt und persistent in
+`market_groups` gehalten wird; die Wear-/Paintseed-Property-IDs werden einmalig aus dem
+`AssetPropertySchema` der Listing-Seite gelesen und in `asset_properties` persistiert."
+
+    item_nameids:     market_hash_name, item_nameid, recorded_at, source
+    api_cache:        endpoint, key, fetched_at, body
+    market_groups:    market_hash_name, group_id, bucket_id, recorded_at
+    asset_properties: name, property_id, recorded_at
 
 Dieses Modul ist die Speicherschicht und rechnet nicht. Es braucht keine Stellschraube aus
 params.yaml und hat deshalb kein `_params()` (anders als fees/wear/rules/valuation): die
@@ -86,6 +93,13 @@ Signaturen:
         Beides Upserts; der Antworttext wird unveraendert gespeichert. Die TTL-Pruefung
         gehoert nicht hierher (diese Schicht rechnet nicht), sondern in den Client.
 
+    set_market_group(conn, market_hash_name, group_id, bucket_id, recorded_at) -> None
+    get_market_group(conn, market_hash_name) -> tuple[str, str | None] | None   # v7.1 #23
+    set_asset_property(conn, name, property_id, recorded_at) -> None
+    get_asset_property(conn, name) -> int | None                                # v7.1 #23
+        Upserts ohne TTL: beide Werte sind stabil (die Gruppe eines Items und die Ids des
+        `AssetPropertySchema` aendern sich nicht). Unbekannt ist `None`, nie ein Platzhalter.
+
     roi_realised_fraction(revenue, c_in, churn_cost) -> Fraction
     format_roi(value: Fraction) -> str         # `str(Fraction)`, z. B. "8/17", "0"
     parse_roi(text: str) -> Fraction           # Umkehrung
@@ -123,6 +137,13 @@ Entscheidungen, die der Plan offen laesst (pessimistisch, CLAUDE.md):
    (Python-Layer meldet TypeError/ValueError, das Schema haelt zusaetzlich per CHECK
    dagegen). `api_cache.body` ist der unveraenderte Antworttext (v7.1 #21) - er wird hier
    nie geparst, sonst muesste die Speicherschicht das Antwortformat kennen.
+
+9. `market_groups` und `asset_properties` (v7.1 #23) sind wie `item_nameids` Beiwerk der
+   Preisquelle und ohne Dataclass. `group_id` ist ein nicht leerer Text (ein leerer waere ein
+   stillschweigendes "unbekannt"), `bucket_id` ist nullable (er gilt je Wear-Stufe und ist
+   nur Beleg), `property_id` ist eine Steam-Id: `int` und positiv, im Schema zusaetzlich per
+   CHECK. Beide Tabellen haben kein `recorded_at`-Verfallsdatum; wer neu ermittelt,
+   ueberschreibt die Zeile (Upsert).
 
 `fx_rates` hat im Plan keinen Schluessel; es bekommt ein `id` als Autoincrement, damit
 `get_fx_rate` einen Schluessel hat (dokumentierte Ergaenzung). `listings` hat kein `id`, der
@@ -211,6 +232,19 @@ CREATE TABLE IF NOT EXISTS item_nameids (
     source           TEXT    NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS market_groups (
+    market_hash_name TEXT PRIMARY KEY,
+    group_id         TEXT NOT NULL,
+    bucket_id        TEXT,
+    recorded_at      TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS asset_properties (
+    name        TEXT    PRIMARY KEY,
+    property_id INTEGER NOT NULL CHECK (property_id > 0),
+    recorded_at TEXT    NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS api_cache (
     endpoint   TEXT NOT NULL,
     key        TEXT NOT NULL,
@@ -219,10 +253,10 @@ CREATE TABLE IF NOT EXISTS api_cache (
     PRIMARY KEY (endpoint, key)
 );
 """
-"""Schema aus 1.2, 1.3 und v7.1 #20/#21; die Wertemengen des Plans stehen hier als CHECK.
+"""Schema aus 1.2, 1.3 und v7.1 #20/#21/#23; die Wertemengen des Plans stehen hier als CHECK.
 
 `connect` fuehrt das Skript bei jedem Oeffnen aus (`CREATE TABLE IF NOT EXISTS`), eine
-bestehende Datenbank bekommt die beiden neuen Tabellen also beim naechsten Verbinden.
+bestehende Datenbank bekommt neue Tabellen also beim naechsten Verbinden.
 """
 
 
@@ -801,6 +835,91 @@ def get_item_nameid(conn: sqlite3.Connection, market_hash_name: str) -> int | No
         (market_hash_name,),
     )
     return None if row is None else int(row["item_nameid"])
+
+
+# --- market_groups und asset_properties (v7.1 #23) ----------------------------------------------
+
+def set_market_group(
+    conn: sqlite3.Connection,
+    market_hash_name: str,
+    group_id: str,
+    bucket_id: str | None,
+    recorded_at: str,
+) -> None:
+    """Gruppen-ID `G...` je Market-Hash-Name festhalten (Upsert, v7.1 #23).
+
+    Nur die Gruppen-ID ist als `strItemName` einer Query-Action brauchbar; sie ist stabil und
+    wird deshalb ohne TTL gehalten. `bucket_id` gilt je Wear-Stufe und ist nur Beleg, darf
+    also fehlen (Entscheidung 9).
+    """
+    _check_str(market_hash_name, "market_hash_name")
+    _check_str(group_id, "group_id")
+    if not group_id:
+        raise ValueError("group_id darf nicht leer sein")
+    _check_optional_str(bucket_id, "bucket_id")
+    _check_str(recorded_at, "recorded_at")
+    conn.execute(
+        """
+        INSERT INTO market_groups (market_hash_name, group_id, bucket_id, recorded_at)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(market_hash_name) DO UPDATE SET
+            group_id = excluded.group_id,
+            bucket_id = excluded.bucket_id,
+            recorded_at = excluded.recorded_at
+        """,
+        (market_hash_name, group_id, bucket_id, recorded_at),
+    )
+    conn.commit()
+
+
+def get_market_group(
+    conn: sqlite3.Connection, market_hash_name: str
+) -> tuple[str, str | None] | None:
+    """`(group_id, bucket_id)` oder `None` - ohne Eintrag wird keine Gruppe geraten (#23)."""
+    _check_str(market_hash_name, "market_hash_name")
+    row = _fetch_one(
+        conn,
+        "SELECT group_id, bucket_id FROM market_groups WHERE market_hash_name = ?",
+        (market_hash_name,),
+    )
+    if row is None:
+        return None
+    bucket = row["bucket_id"]
+    return (str(row["group_id"]), None if bucket is None else str(bucket))
+
+
+def set_asset_property(
+    conn: sqlite3.Connection, name: str, property_id: int, recorded_at: str
+) -> None:
+    """Property-Id des `AssetPropertySchema` je Schema-Name festhalten (Upsert, v7.1 #23).
+
+    `name` ist der sprachunabhaengige Bezeichner (z. B. der Wear-Eintrag), `property_id` eine
+    Steam-Id: `int` und positiv, nie ein Flag und nie 0 (Entscheidung 9).
+    """
+    _check_str(name, "name")
+    _check_int(property_id, "property_id")
+    if property_id <= 0:
+        raise ValueError(f"property_id muss positiv sein, nicht {property_id}")
+    _check_str(recorded_at, "recorded_at")
+    conn.execute(
+        """
+        INSERT INTO asset_properties (name, property_id, recorded_at) VALUES (?, ?, ?)
+        ON CONFLICT(name) DO UPDATE SET
+            property_id = excluded.property_id,
+            recorded_at = excluded.recorded_at
+        """,
+        (name, property_id, recorded_at),
+    )
+    conn.commit()
+
+
+def get_asset_property(conn: sqlite3.Connection, name: str) -> int | None:
+    """Bekannte Property-Id oder `None`; ohne Id wird keine Id geraten (v7.1 #23)."""
+    _check_str(name, "name")
+    row = _fetch_one(
+        conn, "SELECT property_id FROM asset_properties WHERE name = ?", (name,)
+    )
+    return None if row is None else int(row["property_id"])
 
 
 # --- api_cache (v7.1 #21) -----------------------------------------------------------------------

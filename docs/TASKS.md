@@ -16,11 +16,12 @@ Commit existiert. Status: `[ ]` offen, `[x]` fertig.
 | 9 | `steam_client.py` | 3.1, 3.4 (v7.1 #20, #21) | Budget je Scan ✓, `item_nameid` nur aus DB ✓, priceoverview/pricehistory gegen reale Fixtures ✓; orderhistogram gegen reale Fixture ✓ (item_nameid 2384364 fuer AK-47 | Safari Mesh (FT)) | [x] |
 | 10 | `steam_listings.py` (statt `inspect_client.py`) | 1.3 (v7.1 #22) | Reale Listing-Seite: 20 Listings mit Float-Originaltext, Preis/Gebühr in Cent, listingid/assetid; Listing ohne `float_value` bleibt unbrauchbar; Parse-Fehler → Seite unbrauchbar; Property-IDs aus `AssetPropertySchema`; Budget/Cache wie Schritt 9 ✓ (Filter je Wear und A8 offen) | [x] |
 | 9b | `steam_client.py` (Query-Actions) | 3.1, 3.4 (v7.1 #23) | Query-Action-Helfer (URL, Header, Budget, Cache); `QueryPriceHistory` und `orderbook/Load` gegen reale Fixtures `steam_actions_*`; Alt-Endpunkte als Fallback; `price_info` ohne Cookie und ohne `item_nameid` ✓ | [x] |
-| 10b | `steam_listings.py` (Query-Action + Float-Filter) | 1.3 (v7.1 #23) | `QueryListingsForItem` gegen reale Fixtures: 20 Listings ohne Filter, 163 FN-Listings mit `float_max 0.07`; Float-Filter aus `avgNorm_max` × Range; HTML-Seite bleibt Fallback | [ ] |
+| 10b | `steam_listings.py` (Query-Action + Float-Filter) | 1.3 (v7.1 #23) | `QueryListingsForItem` gegen reale Fixtures: 20 Listings ohne Filter, 163 FN-Listings mit `float_max 0.07`; Float-Filter aus `avgNorm_max` × Range; HTML-Seite bleibt Fallback ✓ (Gruppen-ID via QueryDescription, Property-IDs aus Seite, beides in DB) | [x] |
 | 11 | `procurement.py` | 3.2 | Beispiel A: p=0.125 → 80 Käufe, churn 140 ct | [x] |
 | 12 | `search.py` | 3.3, 3.5 | synthetisches Mini-Universum mit bekanntem Ergebnis ✓ (Umfang: Single-Collection-10er, non-StatTrak; 9/1, 8/2, 5er-Gold offen) | [x] |
 | 12b | `search.py` (5er-Gold-Pfad) | 2.1, 2.3 (v7.1), 3.3 | Mini-Universum mit 5er-Contract: Vanilla-Outcome mit `sell` ohne Wear, `outFloat` = `float_unknown`, Summe P exakt 1, Gold-Abschlag L; nur Paper-Trading (A1) ✓ (StatTrak-Handschuhfilter und phase_variant im Gold-Pool offen) | [x] |
-| 13 | CLI `scan` | Nutzerfluss | End-to-End gegen Fixtures — **blockiert**: setzt Schritte 7, 9, 10 voraus | [ ] |
+| 13a | `pipeline.py` | Nutzerfluss 2–4, 3.4 | Universum aus Schema (Collections nach Vorgabe) + Preise/Listings/Orders über die Clients, Budget je Scan, Listings in DB; End-to-End gegen Fixtures (Safari Mesh real, Rest synthetisch im Originalformat) | [ ] |
+| 13b | CLI `scan` | Nutzerfluss 1, 5 | Argumente (C_max, HR_min, Collections, Optionen), Ausgabe je Kandidat, `nameid add/list`; End-to-End gegen Fixtures | [ ] |
 | 14 | UI | Nutzerfluss | — | [ ] |
 
 ## Aufgabenprompt Schritt 1 (zum Einfügen in Claude Code)
