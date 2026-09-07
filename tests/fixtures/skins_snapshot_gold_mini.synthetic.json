@@ -1,0 +1,44 @@
+[
+  {
+    "id": "skin-gold-awp",
+    "name": "AWP | Testmuster",
+    "weapon": {"name": "AWP"},
+    "category": {"name": "Rifles"},
+    "pattern": {"name": "Testmuster"},
+    "min_float": 0.06,
+    "max_float": 0.8,
+    "rarity": {"name": "Covert"},
+    "stattrak": false,
+    "souvenir": false,
+    "collections": [{"id": "collection-set-gold-mini", "name": "The Gold Mini Collection"}],
+    "crates": [{"id": "crate-gold-mini", "name": "Gold Mini Case"}]
+  },
+  {
+    "id": "knife-gold-bayonet-testfade",
+    "name": "★ Bayonet | Testfade",
+    "weapon": {"name": "Bayonet"},
+    "category": {"name": "Knives"},
+    "pattern": {"name": "Testfade"},
+    "min_float": 0,
+    "max_float": 1,
+    "rarity": {"name": "Covert"},
+    "stattrak": false,
+    "souvenir": false,
+    "collections": [],
+    "crates": [{"id": "crate-gold-mini", "name": "Gold Mini Case"}]
+  },
+  {
+    "id": "knife-gold-karambit-vanilla",
+    "name": "★ Karambit",
+    "weapon": {"name": "Karambit"},
+    "category": {"name": "Knives"},
+    "pattern": null,
+    "min_float": null,
+    "max_float": null,
+    "rarity": {"name": "Covert"},
+    "stattrak": false,
+    "souvenir": false,
+    "collections": [],
+    "crates": [{"id": "crate-gold-mini", "name": "Gold Mini Case"}]
+  }
+]

@@ -5,6 +5,9 @@ description = "CS2 Trade-up Scanner (siehe docs/PLAN.md)"
 requires-python = ">=3.11"
 dependencies = ["pyyaml>=6.0"]
 
+[project.scripts]
+tradeup = "tradeup.cli:_console_main"
+
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.5"]
 

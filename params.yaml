@@ -88,3 +88,7 @@ steam_currency_id: 3
 pricehistory_window_days: 30
 steam_country: DE             # Query-Parameter itemordershistogram, Konfiguration, keine Mechanik
 steam_language: german        # Query-Parameter itemordershistogram, Konfiguration, keine Mechanik
+
+# Betriebsregel Anhang C: Positionsgroesse je Contract als Anteil der Bankroll.
+# Nur fuer die Warnung in der App; keine Suchlogik.
+position_size: 0.025
