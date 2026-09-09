@@ -1,0 +1,10 @@
+{
+  "hooks": {
+    "TaskCompleted": [{
+      "hooks": [{
+        "type": "command",
+        "command": "pytest -q && ruff check src tests"
+      }]
+    }]
+  }
+}
