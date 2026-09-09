@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="_ds/modernist-dc06569e-a459-4bcc-86b1-87bfc6755ef7/styles.css">
+<script src="_ds/modernist-dc06569e-a459-4bcc-86b1-87bfc6755ef7/_ds_bundle.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&display=swap">
+<style>
+  html, body { margin:0; padding:0; background:var(--color-bg); }
+  * { box-sizing:border-box; }
+  :root {
+    --color-line: color-mix(in oklab, var(--color-text) 15%, var(--color-bg));
+    --color-line-soft: color-mix(in oklab, var(--color-text) 8%, var(--color-bg));
+  }
+  a { color:var(--color-accent-700); text-decoration:none; border-bottom:1px solid var(--color-accent-300); }
+  a:hover { color:var(--color-text); border-color:var(--color-text); }
+  ::selection { background:var(--color-accent-200); }
+  button:focus-visible, input:focus-visible, tr:focus-visible { outline:2px solid var(--color-accent); outline-offset:3px; border-radius:6px; }
+  input::placeholder { color:var(--color-neutral-500); }
+</style>
+</helmet>
+<div style="min-height:100vh;background:var(--color-bg);color:var(--color-text);font-family:var(--font-body);font-size:14px;line-height:1.45;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased">
+
+  <header style="position:sticky;top:0;z-index:20;background:var(--color-bg);border-bottom:1px solid var(--color-line)">
+    <div style="max-width:1240px;margin:0 auto;padding:16px 24px;display:flex;flex-wrap:wrap;align-items:center;gap:16px">
+      <div style="display:flex;align-items:center;gap:12px;margin-right:auto;min-width:0">
+        <span style="flex:0 0 40px;height:40px;border-radius:14px;background:var(--color-accent);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;letter-spacing:-.03em">TU</span>
+        <span style="display:flex;flex-direction:column;min-width:0">
+          <span style="font-size:16px;font-weight:700;letter-spacing:-.015em">CS2 Trade-up Scanner</span>
+          <span style="font-size:10px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--color-neutral-600);margin-top:2px">Plan v7.1</span>
+        </span>
+      </div>
+      <nav style="display:flex;gap:4px;background:var(--color-neutral-200);border-radius:999px;padding:4px">
+        <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="3">
+          <button onClick="{{ t.go }}" style="{{ t.style }}">{{ t.label }}</button>
+        </sc-for>
+      </nav>
+    </div>
+  </header>
+
+  <div style="max-width:1240px;margin:0 auto;padding:24px 24px 80px;display:flex;flex-direction:column;gap:20px">
+
+    <div style="display:flex;flex-wrap:wrap;gap:12px">
+      <sc-for list="{{ statusCells }}" as="s" hint-placeholder-count="4">
+        <div style="flex:1 1 170px;min-width:0;background:var(--color-surface);border:1px solid var(--color-line);border-radius:16px;padding:14px 16px">
+          <div style="font-size:10px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--color-neutral-600)">{{ s.label }}</div>
+          <div style="font-size:16px;font-weight:700;margin-top:5px;color:{{ s.color }}">{{ s.value }}</div>
+        </div>
+      </sc-for>
+    </div>
+
+    <sc-if value="{{ isScan }}" hint-placeholder-val="{{ true }}">
+      <div style="display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start">
+        <div style="flex:7 1 460px;min-width:0;background:var(--color-surface);border:1px solid var(--color-line);border-radius:20px;box-shadow:0 1px 2px rgba(32,30,29,.04),0 10px 28px -16px rgba(32,30,29,.14);overflow:hidden">
+
+          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:16px;flex-wrap:wrap;padding:16px 20px;border-bottom:1px solid var(--color-line)">
+            <div style="font-size:10px;font-weight:800;letter-spacing:.22em;text-transform:uppercase">§1 — Bester Kandidat</div>
+            <div style="font-size:11px;letter-spacing:.06em;color:var(--color-neutral-700)">{{ resultCountText }} · sortiert nach EV</div>
+          </div>
+
+          <sc-if value="{{ hasTop }}" hint-placeholder-val="{{ true }}">
+            <div style="background:var(--color-accent);color:#fff;border-bottom:1px solid var(--color-line)">
+              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:24px;padding:26px 20px 20px">
+                <div style="flex:1 1 260px;min-width:0">
+                  <div style="font-size:9px;font-weight:700;letter-spacing:.22em;">{{ top.collection }}</div>
+                  <div style="font-size:32px;font-weight:800;letter-spacing:-.02em;line-height:1.02;margin-top:8px;text-wrap:pretty">{{ top.target }}</div>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
+                    <span style="font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;padding:5px 10px;border-radius:999px;line-height:1.2;white-space:nowrap;display:inline-block;border:1px solid rgba(255,255,255,.55)">{{ top.status }}</span>
+                    <span style="font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;padding:5px 10px;border-radius:999px;line-height:1.2;white-space:nowrap;display:inline-block;border:1px solid rgba(255,255,255,.55)">Weg {{ top.way }}</span>
+                    <span style="font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;padding:5px 10px;border-radius:999px;line-height:1.2;white-space:nowrap;display:inline-block;border:1px solid rgba(255,255,255,.55)">{{ top.contractType }}</span>
+                    <sc-if value="{{ top.paper }}" hint-placeholder-val="{{ false }}"><span style="font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;padding:5px 10px;border-radius:999px;line-height:1.2;white-space:nowrap;display:inline-block;background:#fff;color:var(--color-accent-700)">Paper-Trading A1</span></sc-if>
+                  </div>
+                </div>
+                <div style="flex:0 1 auto;text-align:left">
+                  <div style="font-size:9px;font-weight:700;letter-spacing:.22em;">ROI</div>
+                  <div style="font-size:78px;font-weight:800;letter-spacing:-.05em;line-height:.86;margin-top:4px">{{ top.roiShort }}</div>
+                  <div style="font-size:11px;letter-spacing:.06em;margin-top:6px">exakt {{ top.roiFrac }} · min {{ roiMinText }}</div>
+                </div>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;border-top:1px solid rgba(255,255,255,.4)">
+                <sc-for list="{{ top.cells }}" as="c" hint-placeholder-count="4">
+                  <div style="flex:1 1 130px;min-width:0;padding:14px 20px;border-right:1px solid rgba(255,255,255,.4)">
+                    <div style="font-size:9px;font-weight:700;letter-spacing:.18em;">{{ c.label }}</div>
+                    <div style="font-size:22px;font-weight:800;letter-spacing:-.01em;margin-top:4px">{{ c.value }}</div>
+                    <div style="font-size:10px;letter-spacing:.04em;margin-top:2px">{{ c.note }}</div>
+                  </div>
+                </sc-for>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;align-items:center;padding:12px 20px;border-top:1px solid rgba(255,255,255,.4)">
+                <span style="font-size:11px;letter-spacing:.04em">T_beschaffung {{ top.tDays }} Tage · max_repeats {{ top.maxRepeats }} · Preisdaten {{ top.priceAge }}</span>
+                <button onClick="{{ openTop }}" style="font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;padding:11px 15px;border-radius:999px;background:#fff;color:var(--color-accent-700);border:none;cursor:pointer;text-align:center" style-hover="background:var(--color-text);color:#fff">Detail §2 →</button>
+              </div>
+            </div>
+          </sc-if>
+
+          <div style="padding:16px 20px;border-bottom:1px solid var(--color-line);display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;align-items:baseline">
+            <div style="font-size:10px;font-weight:800;letter-spacing:.22em;text-transform:uppercase">§2 — Kandidaten</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <sc-for list="{{ sortOptions }}" as="s" hint-placeholder-count="3">
+                <button onClick="{{ s.pick }}" style="{{ s.style }}">{{ s.label }}</button>
+              </sc-for>
+            </div>
+          </div>
+
+          <table style="width:100%;border-collapse:collapse">
+            <thead>
+              <tr>
+                <th style="width:52px;text-align:left;padding:9px 0 9px 20px;font-size:9px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--color-neutral-600);border-bottom:1px solid var(--color-line)">Nr</th>
+                <th style="text-align:left;padding:9px 12px;font-size:9px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--color-neutral-600);border-bottom:1px solid var(--color-line)">Ziel-Outcome</th>
+                <th style="text-align:right;padding:9px 12px;font-size:9px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--color-neutral-600);border-bottom:1px solid var(--color-line)">ROI</th>
+                <th style="text-align:right;padding:9px 12px;font-size:9px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--color-neutral-600);border-bottom:1px solid var(--color-line)">HitRate</th>
+                <th style="text-align:right;padding:9px 20px 9px 12px;font-size:9px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--color-neutral-600);border-bottom:1px solid var(--color-line)">Kosten C</th>
+              </tr>
+            </thead>
+            <tbody>
+              <sc-for list="{{ rows }}" as="row" hint-placeholder-count="3">
+                <tr onClick="{{ row.open }}" style="cursor:pointer;border-bottom:1px solid var(--color-line)" style-hover="background:var(--color-accent-100)">
+                  <td style="padding:14px 0 14px 20px;font-size:20px;font-weight:800;letter-spacing:-.02em;color:var(--color-neutral-400);vertical-align:top">{{ row.index }}</td>
+                  <td style="padding:14px 12px;min-width:0">
+                    <div style="font-size:15px;font-weight:700;letter-spacing:-.01em">{{ row.target }}</div>
+                    <div style="font-size:11px;letter-spacing:.04em;color:var(--color-neutral-700);margin-top:3px">{{ row.sub }}</div>
+                  </td>
+                  <td style="padding:14px 12px;text-align:right;font-size:17px;font-weight:800;color:var(--color-accent-700);vertical-align:top">{{ row.roiPct }}</td>
+                  <td style="padding:14px 12px;text-align:right;font-size:15px;font-weight:600;vertical-align:top">{{ row.hitPct }}</td>
+                  <td style="padding:14px 20px 14px 12px;text-align:right;font-size:15px;font-weight:600;vertical-align:top">{{ row.cTotal }}</td>
+                </tr>
+              </sc-for>
+            </tbody>
+          </table>
+
+          <sc-if value="{{ showRejected }}" hint-placeholder-val="{{ true }}">
+            <div style="display:flex;flex-wrap:wrap;border-top:1px solid var(--color-line)">
+              <div style="flex:1 1 300px;min-width:0;border-right:1px solid var(--color-line);padding:16px 20px 20px">
+                <div style="font-size:10px;font-weight:800;letter-spacing:.22em;text-transform:uppercase;margin-bottom:12px">§3 — Von Filter 4 verworfen</div>
+                <sc-for list="{{ rejected }}" as="item" hint-placeholder-count="3">
+                  <div style="padding:10px 0;border-bottom:1px solid var(--color-line)">
+                    <div style="font-size:13px;font-weight:600">{{ item.name }}</div>
+                    <div style="font-size:11px;letter-spacing:.04em;color:var(--color-accent-700);margin-top:3px">{{ item.reason }}</div>
+                  </div>
+                </sc-for>
+              </div>
+              <div style="flex:1 1 300px;min-width:0;padding:16px 20px 20px">
+                <div style="font-size:10px;font-weight:800;letter-spacing:.22em;text-transform:uppercase;margin-bottom:12px">§4 — Nicht gescannt (3.4)</div>
+                <sc-for list="{{ skipped }}" as="item" hint-placeholder-count="3">
+                  <div style="padding:10px 0;border-bottom:1px solid var(--color-line)">
+                    <div style="font-size:13px;font-weight:600">{{ item.name }}</div>
+                    <div style="font-size:11px;letter-spacing:.04em;color:var(--color-neutral-700);margin-top:3px">{{ item.reason }}</div>
+                  </div>
+                </sc-for>
+              </div>
+            </div>
+          </sc-if>
+        </div>
+
+        <aside style="flex:2 1 300px;min-width:0;background:var(--color-surface);border:1px solid var(--color-line);border-radius:20px;box-shadow:0 1px 2px rgba(32,30,29,.04),0 10px 28px -16px rgba(32,30,29,.14);overflow:hidden">
+          <div style="padding:16px 20px;border-bottom:1px solid var(--color-line)">
+            <div style="font-size:10px;font-weight:800;letter-spacing:.22em;text-transform:uppercase">Auftrag</div>
+          </div>
+
+          <div style="padding:20px">
+            <div style="font-size:9px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:var(--color-neutral-700)">C_max je Contract</div>
+            <div style="display:flex;align-items:baseline;gap:8px;border-bottom:1px solid var(--color-line);margin-top:6px">
+              <span style="font-size:26px;font-weight:800;color:var(--color-neutral-500)">€</span>
+              <input value="{{ cMaxEuro }}" onChange="{{ setCMax }}" inputMode="decimal" style="flex:1;min-width:0;background:transparent;border:none;padding:6px 0;font-family:var(--font-body);font-size:32px;font-weight:800;letter-spacing:-.02em;color:var(--color-text);font-variant-numeric:tabular-nums">
+            </div>
+            <div style="font-size:11px;letter-spacing:.04em;color:var(--color-neutral-700);margin-top:6px">= {{ cMaxCent }} ct · Gesamtkosten inkl. Churn</div>
+
+            <button onClick="{{ runScan }}" style="{{ scanBtnStyle }}">{{ scanBtnLabel }}</button>
+
+            <sc-if value="{{ bankrollWarning }}" hint-placeholder-val="{{ false }}">
+              <div style="display:grid;grid-template-columns:18px minmax(0,1fr);gap:10px;border-top:2px solid var(--color-accent);border-bottom:2px solid var(--color-accent);padding:12px 0;margin-top:18px">
+                <span style="font-size:15px;font-weight:800;color:var(--color-accent)">!</span>
+                <span style="font-size:12px;line-height:1.5;color:var(--color-accent-700);text-wrap:pretty">{{ bankrollWarning }} — Hinweis nach Anhang C, keine Sperre.</span>
+              </div>
+            </sc-if>
+          </div>
+
+          <div style="padding:0 20px 24px">
+            <div style="font-size:10px;font-weight:800;letter-spacing:.22em;text-transform:uppercase;padding:14px 0;border-top:1px solid var(--color-line);border-bottom:1px solid var(--color-line)">Filter</div>
+
+            <div style="padding:18px 0;border-bottom:1px solid var(--color-line)">
+              <div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:9px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:var(--color-neutral-700)">HR_min</span><span style="font-size:15px;font-weight:800">{{ hrMinText }}</span></div>
+              <input type="range" min="0" max="1" step="0.05" value="{{ hrMin }}" onChange="{{ setHrMin }}" style="width:100%;margin-top:10px;accent-color:var(--color-accent)">
+            </div>
+            <div style="padding:18px 0;border-bottom:1px solid var(--color-line)">
+              <div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:9px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:var(--color-neutral-700)">ROI_min</span><span style="font-size:15px;font-weight:800">{{ roiMinText }}</span></div>
+              <input type="range" min="0" max="1" step="0.05" value="{{ roiMin }}" onChange="{{ setRoiMin }}" style="width:100%;margin-top:10px;accent-color:var(--color-accent)">
+              <div style="font-size:10px;letter-spacing:.04em;color:var(--color-neutral-600);margin-top:6px">harte Untergrenze 0 — params: roi_min</div>
+            </div>
+
+            <div style="padding:18px 0;border-bottom:1px solid var(--color-line)">
+              <div style="font-size:9px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:var(--color-neutral-700);margin-bottom:10px">Ziel-Wear</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <sc-for list="{{ wearOptions }}" as="w" hint-placeholder-count="5">
+                  <button onClick="{{ w.toggle }}" style="{{ w.style }}">{{ w.label }}</button>
+                </sc-for>
+              </div>
+            </div>
+
+            <div style="padding:18px 0;border-bottom:1px solid var(--color-line)">
+              <div style="font-size:9px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:var(--color-neutral-700);margin-bottom:10px">Collections im Universum</div>
+              <div style="display:grid;gap:4px">
+                <sc-for list="{{ collectionOptions }}" as="c" hint-placeholder-count="4">
+                  <button onClick="{{ c.toggle }}" style="{{ c.style }}">{{ c.label }}</button>
+                </sc-for>
+              </div>
+            </div>
+
+            <div style="padding:18px 0;border-bottom:1px solid var(--color-line)">
+              <div style="font-size:9px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:var(--color-neutral-700);margin-bottom:10px">Optionen</div>
+              <div style="display:grid;gap:4px">
+                <button onClick="{{ toggleGold }}" style="{{ goldStyle }}">5er-Gold-Pfad · {{ goldState }}</button>
+                <button onClick="{{ toggleStatTrak }}" style="{{ statTrakStyle }}">StatTrak zulassen · {{ statTrakState }}</button>
+              </div>
+            </div>
+
+            <div style="padding:18px 0 0">
+              <div style="font-size:9px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:var(--color-neutral-700)">Bankroll (nur Warnung)</div>
+              <div style="display:flex;align-items:baseline;gap:6px;border-bottom:1px solid var(--color-line);margin-top:4px">
+                <span style="font-size:16px;font-weight:700;color:var(--color-neutral-500)">€</span>
+                <input value="{{ bankrollEuro }}" onChange="{{ setBankroll }}" inputMode="decimal" style="flex:1;min-width:0;background:transparent;border:none;padding:6px 0;font-family:var(--font-body);font-size:18px;font-weight:700;color:var(--color-text);font-variant-numeric:tabular-nums">
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ isList }}" hint-placeholder-val="{{ false }}">
+      <div style="background:var(--color-surface);border:1px solid var(--color-line);border-radius:20px;box-shadow:0 1px 2px rgba(32,30,29,.04),0 10px 28px -16px rgba(32,30,29,.14);overflow:hidden">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:12px;padding:16px 20px;border-bottom:1px solid var(--color-line)">
+          <div style="font-size:10px;font-weight:800;letter-spacing:.22em;text-transform:uppercase">Kandidaten — {{ resultCountText }}</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <sc-for list="{{ sortOptions }}" as="s" hint-placeholder-count="3">
+              <button onClick="{{ s.pick }}" style="{{ s.style }}">{{ s.label }}</button>
+            </sc-for>
+          </div>
+        </div>
+        <sc-for list="{{ rows }}" as="row" hint-placeholder-count="3">
+          <div onClick="{{ row.open }}" style="display:flex;flex-wrap:wrap;align-items:stretch;border-bottom:1px solid var(--color-line);cursor:pointer" style-hover="background:var(--color-accent-100)">
+            <div style="flex:0 0 68px;padding:18px 0 18px 20px;font-size:26px;font-weight:800;letter-spacing:-.03em;color:var(--color-neutral-400)">{{ row.index }}</div>
+            <div style="flex:3 1 240px;min-width:0;padding:18px 16px 18px 0">
+              <div style="font-size:18px;font-weight:800;letter-spacing:-.01em;text-wrap:pretty">{{ row.target }}</div>
+              <div style="font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--color-neutral-700);margin-top:5px">{{ row.collection }} · {{ row.statusLine }}</div>
+            </div>
+            <sc-for list="{{ row.cells }}" as="c" hint-placeholder-count="3">
+              <div style="flex:1 1 110px;min-width:0;padding:18px 16px;border-left:1px solid var(--color-line)">
+                <div style="font-size:9px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--color-neutral-600)">{{ c.label }}</div>
+                <div style="font-size:19px;font-weight:800;letter-spacing:-.01em;margin-top:4px;color:{{ c.color }}">{{ c.value }}</div>
+              </div>
+            </sc-for>
+          </div>
+        </sc-for>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ isDetail }}" hint-placeholder-val="{{ false }}">
+      <div style="background:var(--color-surface);border:1px solid var(--color-line);border-radius:20px;box-shadow:0 1px 2px rgba(32,30,29,.04),0 10px 28px -16px rgba(32,30,29,.14);overflow:hidden">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:20px;padding:20px;border-bottom:1px solid var(--color-line)">
+          <div style="flex:1 1 300px;min-width:0">
+            <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px">
+              <button onClick="{{ goBack }}" style="font-size:11px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;padding:8px 13px;border-radius:999px;background:transparent;border:1px solid var(--color-line);color:var(--color-text);cursor:pointer;text-align:center" style-hover="background:var(--color-text);color:var(--color-bg)">← Zurück</button>
+              <span style="font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--color-neutral-700)">Kandidat {{ detail.index }} / {{ detail.count }}</span>
+            </div>
+            <div style="font-size:34px;font-weight:800;letter-spacing:-.025em;line-height:1.02;text-wrap:pretty">{{ detail.target }}</div>
+            <div style="font-size:12px;letter-spacing:.05em;color:var(--color-neutral-700);margin-top:10px;line-height:1.7">{{ detail.head1 }}<br>{{ detail.head2 }}</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start">
+            <span style="font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;padding:6px 11px;border-radius:999px;line-height:1.2;white-space:nowrap;display:inline-block;border:1px solid var(--color-line)">{{ detail.status }}</span>
+            <sc-if value="{{ detail.paper }}" hint-placeholder-val="{{ false }}"><span style="font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;padding:6px 11px;border-radius:999px;line-height:1.2;white-space:nowrap;display:inline-block;background:var(--color-accent);color:#fff">Paper-Trading A1</span></sc-if>
+          </div>
+        </div>
+
+        <div style="display:flex;flex-wrap:wrap;border-bottom:1px solid var(--color-line)">
+          <sc-for list="{{ detail.metrics }}" as="m" hint-placeholder-count="6">
+            <div style="flex:1 1 150px;min-width:0;padding:16px 20px;border-right:1px solid var(--color-line);background:{{ m.bg }}">
+              <div style="font-size:9px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:{{ m.labelColor }}">{{ m.label }}</div>
+              <div style="font-size:26px;font-weight:800;letter-spacing:-.025em;margin-top:4px;color:{{ m.color }}">{{ m.value }}</div>
+              <div style="font-size:10px;letter-spacing:.04em;margin-top:2px;color:{{ m.labelColor }}">{{ m.note }}</div>
+            </div>
+          </sc-for>
+        </div>
+
+        <sc-if value="{{ detail.hasWarnings }}" hint-placeholder-val="{{ true }}">
+          <div style="border-bottom:1px solid var(--color-line);padding:18px 20px">
+            <div style="font-size:10px;font-weight:800;letter-spacing:.22em;text-transform:uppercase;color:var(--color-accent-700);margin-bottom:10px">Warnungen</div>
+            <sc-for list="{{ detail.warnings }}" as="w" hint-placeholder-count="3">
+              <div style="display:grid;grid-template-columns:22px minmax(0,1fr);gap:8px;padding:9px 0;border-bottom:1px solid var(--color-line)">
+                <span style="font-size:13px;font-weight:800;color:var(--color-accent)">!</span>
+                <span style="font-size:13px;line-height:1.55;text-wrap:pretty">{{ w.text }}</span>
+              </div>
+            </sc-for>
+          </div>
+        </sc-if>
+
+        <div style="display:flex;flex-wrap:wrap">
+          <section style="flex:1 1 420px;min-width:0;border-right:1px solid var(--color-line);border-bottom:1px solid var(--color-line);padding:18px 20px 22px">
+            <div style="font-size:10px;font-weight:800;letter-spacing:.22em;text-transform:uppercase">§1 — Inputs</div>
+            <div style="font-size:11px;letter-spacing:.05em;color:var(--color-neutral-700);margin:6px 0 14px">{{ detail.inputHead }}</div>
+            <table style="width:100%;border-collapse:collapse">
+              <thead><tr>
+                <th style="width:34px;text-align:left;padding:8px 6px 8px 0;font-size:9px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--color-neutral-600);border-bottom:1px solid var(--color-line)">#</th>
+                <th style="text-align:left;padding:8px 6px;font-size:9px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--color-neutral-600);border-bottom:1px solid var(--color-line)">Skin</th>
+                <th style="text-align:left;padding:8px 6px;font-size:9px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--color-neutral-600);border-bottom:1px solid var(--color-line)">float</th>
+                <th style="text-align:right;padding:8px 6px;font-size:9px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--color-neutral-600);border-bottom:1px solid var(--color-line)">Preis</th>
+                <th style="text-align:left;padding:8px 0 8px 6px;font-size:9px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--color-neutral-600);border-bottom:1px solid var(--color-line)">Quelle</th>
+              </tr></thead>
+              <tbody>
+                <sc-for list="{{ detail.inputs }}" as="i" hint-placeholder-count="10">
+                  <tr style="border-bottom:1px solid var(--color-line-soft)">
+                    <td style="padding:9px 6px 9px 0;font-size:12px;font-weight:700;color:var(--color-neutral-500)">{{ i.slot }}</td>
+                    <td style="padding:9px 6px;font-size:13px;font-weight:600">{{ i.skin }}</td>
+                    <td style="padding:9px 6px;font-size:13px;color:{{ i.floatColor }}">
+                      <div>{{ i.floatText }}</div>
+                      <div style="font-size:10px;letter-spacing:.04em;color:var(--color-neutral-600);margin-top:2px">{{ i.norm }}</div>
+                    </td>
+                    <td style="padding:9px 6px;text-align:right;font-size:13px;font-weight:700">{{ i.price }}</td>
+                    <td style="padding:9px 0 9px 6px;font-size:11px;letter-spacing:.03em;color:var(--color-neutral-700)">{{ i.source }}</td>
+                  </tr>
+                </sc-for>
+              </tbody>
+              <tfoot><tr>
+                <td colSpan="3" style="padding:12px 6px 0 0;font-size:9px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--color-neutral-600);border-top:1px solid var(--color-line)">C_in</td>
+                <td style="padding:12px 6px 0;text-align:right;font-size:17px;font-weight:800;border-top:1px solid var(--color-line)">{{ detail.cIn }}</td>
+                <td style="border-top:1px solid var(--color-line)"></td>
+              </tr></tfoot>
+            </table>
+            <div style="font-size:11px;letter-spacing:.04em;color:var(--color-neutral-700);margin-top:12px">Geteilte Listings (3.5): {{ detail.shared }}</div>
+          </section>
+
+          <section style="flex:1 1 420px;min-width:0;border-bottom:1px solid var(--color-line);padding:18px 20px 22px">
+            <div style="font-size:10px;font-weight:800;letter-spacing:.22em;text-transform:uppercase;margin-bottom:14px">§2 — Outcome-Tabelle</div>
+            <table style="width:100%;border-collapse:collapse">
+              <thead><tr>
+                <th style="text-align:left;padding:8px 6px 8px 0;font-size:9px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--color-neutral-600);border-bottom:1px solid var(--color-line)">Skin / Wear</th>
+                <th style="text-align:left;padding:8px 6px;font-size:9px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--color-neutral-600);border-bottom:1px solid var(--color-line)">outFloat</th>
+                <th style="text-align:left;padding:8px 6px;font-size:9px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--color-neutral-600);border-bottom:1px solid var(--color-line)">P(o)</th>
+                <th style="text-align:right;padding:8px 6px;font-size:9px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--color-neutral-600);border-bottom:1px solid var(--color-line)">sell / L</th>
+                <th style="text-align:right;padding:8px 0 8px 6px;font-size:9px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--color-neutral-600);border-bottom:1px solid var(--color-line)">G/V</th>
+              </tr></thead>
+              <tbody>
+                <sc-for list="{{ detail.outcomes }}" as="o" hint-placeholder-count="4">
+                  <tr style="border-bottom:1px solid var(--color-line-soft)">
+                    <td style="padding:10px 6px 10px 0">
+                      <div style="font-size:13px;font-weight:600">{{ o.skin }}</div>
+                      <div style="font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--color-neutral-600);margin-top:2px">{{ o.wear }}</div>
+                    </td>
+                    <td style="padding:10px 6px;font-size:13px;color:{{ o.floatColor }}">{{ o.outFloat }}</td>
+                    <td style="padding:10px 6px">
+                      <div style="font-size:14px;font-weight:800">{{ o.prob }}</div>
+                      <div style="font-size:10px;color:var(--color-neutral-600);margin-top:2px">{{ o.probPct }}</div>
+                    </td>
+                    <td style="padding:10px 6px;text-align:right">
+                      <div style="font-size:13px;font-weight:600">{{ o.effective }}</div>
+                      <div style="font-size:10px;color:var(--color-neutral-600);margin-top:2px">{{ o.sell }} {{ o.discount }}</div>
+                    </td>
+                    <td style="padding:10px 0 10px 6px;text-align:right;font-size:14px;font-weight:800;color:{{ o.profitColor }}">{{ o.profit }}</td>
+                  </tr>
+                </sc-for>
+              </tbody>
+              <tfoot><tr>
+                <td colSpan="2" style="padding:12px 6px 0 0;font-size:9px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--color-neutral-600);border-top:1px solid var(--color-line)">Σ P(o) {{ detail.probSum }}</td>
+                <td colSpan="2" style="padding:12px 6px 0;text-align:right;font-size:9px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--color-neutral-600);border-top:1px solid var(--color-line)">EV</td>
+                <td style="padding:12px 0 0 6px;text-align:right;font-size:17px;font-weight:800;border-top:1px solid var(--color-line)">{{ detail.ev }}</td>
+              </tr></tfoot>
+            </table>
+          </section>
+
+          <section style="flex:1 1 420px;min-width:0;border-right:1px solid var(--color-line);border-bottom:1px solid var(--color-line);padding:18px 20px 22px">
+            <div style="font-size:10px;font-weight:800;letter-spacing:.22em;text-transform:uppercase;margin-bottom:14px">§3 — Beschaffung · Weg {{ detail.way }}</div>
+            <div style="display:flex;flex-wrap:wrap;border-top:1px solid var(--color-line);border-bottom:1px solid var(--color-line)">
+              <sc-for list="{{ detail.procurement }}" as="p" hint-placeholder-count="3">
+                <div style="flex:1 1 110px;min-width:0;padding:12px 12px 12px 0">
+                  <div style="font-size:9px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--color-neutral-600)">{{ p.label }}</div>
+                  <div style="font-size:20px;font-weight:800;letter-spacing:-.02em;margin-top:4px">{{ p.value }}</div>
+                </div>
+              </sc-for>
+            </div>
+            <sc-for list="{{ detail.timeline }}" as="t" hint-placeholder-count="3">
+              <div style="display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:12px;align-items:baseline;padding:12px 0;border-bottom:1px solid var(--color-line-soft)">
+                <span style="font-size:16px;font-weight:800;color:var(--color-accent)">{{ t.step }}</span>
+                <span style="font-size:13px;line-height:1.5;text-wrap:pretty">{{ t.text }}</span>
+                <span style="font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--color-neutral-700);white-space:nowrap">{{ t.days }}</span>
+              </div>
+            </sc-for>
+          </section>
+
+          <section style="flex:1 1 420px;min-width:0;border-bottom:1px solid var(--color-line);padding:18px 20px 22px">
+            <div style="font-size:10px;font-weight:800;letter-spacing:.22em;text-transform:uppercase;margin-bottom:14px">§4 — Rechenweg · Gebühren und EV</div>
+            <sc-for list="{{ detail.math }}" as="m" hint-placeholder-count="6">
+              <div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:baseline;padding:11px 0;border-bottom:1px solid var(--color-line-soft)">
+                <span style="font-size:12px;line-height:1.5;color:var(--color-neutral-800);text-wrap:pretty">{{ m.expr }}</span>
+                <span style="font-size:16px;font-weight:800;white-space:nowrap;color:{{ m.color }}">{{ m.value }}</span>
+              </div>
+            </sc-for>
+            <div style="font-size:10px;letter-spacing:.04em;color:var(--color-neutral-600);margin-top:14px;line-height:1.7">Gebühr stückweise mit Mindestgebühr — params: fee_steam, fee_game, fee_min_cent. Gerechnet wird mit Fraction, Beträge sind Cent.</div>
+          </section>
+        </div>
+
+        <section style="padding:18px 20px 26px">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:12px;margin-bottom:14px">
+            <div style="font-size:10px;font-weight:800;letter-spacing:.22em;text-transform:uppercase">§5 — Preisverlauf Ziel-Outcome · 30 Tage</div>
+            <div style="font-size:11px;letter-spacing:.05em;color:var(--color-neutral-700)">P25 volumengewichtet {{ detail.p25 }} · Preisdaten {{ detail.priceAge }}</div>
+          </div>
+          <div style="position:relative;border-top:1px solid var(--color-line);border-bottom:1px solid var(--color-line);padding:16px 0">
+            <svg viewBox="0 0 600 160" preserveAspectRatio="none" style="width:100%;height:190px;display:block">
+              <line x1="0" y1="{{ detail.chartCostY }}" x2="600" y2="{{ detail.chartCostY }}" stroke="var(--color-accent)" stroke-width="2" stroke-dasharray="6 5"></line>
+              <polyline points="{{ detail.chartPoints }}" fill="none" stroke="#201e1d" stroke-width="2"></polyline>
+            </svg>
+            <div style="position:absolute;left:0;top:{{ detail.chartCostTop }};transform:translateY(-100%);padding:0 0 3px;font-size:10px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--color-accent-700);background:var(--color-bg)">C_total {{ detail.cTotal }}</div>
+          </div>
+          <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;font-size:10px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--color-neutral-600);margin-top:8px">
+            <span>Skala {{ detail.chartLo }}</span>
+            <span>vor 30 Tagen → heute</span>
+            <span>{{ detail.chartHi }}</span>
+          </div>
+        </section>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ isSettings }}" hint-placeholder-val="{{ false }}">
+      <div style="background:var(--color-surface);border:1px solid var(--color-line);border-radius:20px;box-shadow:0 1px 2px rgba(32,30,29,.04),0 10px 28px -16px rgba(32,30,29,.14);overflow:hidden">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:20px;padding:20px;border-bottom:1px solid var(--color-line)">
+          <div style="flex:1 1 320px;min-width:0">
+            <div style="font-size:10px;font-weight:800;letter-spacing:.22em;text-transform:uppercase;color:var(--color-neutral-700)">Einstellungen</div>
+            <div style="font-size:30px;font-weight:800;letter-spacing:-.025em;margin-top:6px">params.yaml</div>
+          </div>
+          <div style="flex:1 1 320px;min-width:0;border-left:2px solid var(--color-accent);padding-left:16px">
+            <div style="font-size:13px;line-height:1.6;color:var(--color-accent-700);text-wrap:pretty">Jede Zahl der App kommt aus dieser Datei. Eine Änderung ist ein Commit mit Begründung — sie verändert jedes Suchergebnis und jede Bewertung rückwirkend.</div>
+          </div>
+        </div>
+        <sc-for list="{{ paramRows }}" as="p" hint-placeholder-count="8">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding:14px 20px;border-bottom:1px solid var(--color-line)">
+            <div style="flex:1 1 260px;min-width:0">
+              <div style="font-size:15px;font-weight:700;letter-spacing:-.01em">{{ p.key }}</div>
+              <div style="font-size:12px;color:var(--color-neutral-700);margin-top:2px;text-wrap:pretty">{{ p.note }}</div>
+            </div>
+            <input value="{{ p.value }}" onChange="{{ p.onChange }}" style="{{ p.inputStyle }}">
+          </div>
+        </sc-for>
+        <sc-if value="{{ paramsDirty }}" hint-placeholder-val="{{ false }}">
+          <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:18px 20px;background:var(--color-accent);color:#fff">
+            <span style="flex:1 1 200px;font-size:13px;font-weight:700;letter-spacing:.04em">{{ dirtyCount }} Wert(e) geändert — nicht gespeichert.</span>
+            <button onClick="{{ resetParams }}" style="font-size:11px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;padding:11px 15px;border-radius:999px;background:transparent;border:1px solid rgba(255,255,255,.7);color:#fff;cursor:pointer;text-align:center" style-hover="background:#fff;color:var(--color-accent-700)">Zurücksetzen</button>
+            <button onClick="{{ saveParams }}" style="font-size:11px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;padding:11px 15px;border-radius:999px;background:#fff;border:none;color:var(--color-accent-700);cursor:pointer;text-align:center" style-hover="background:var(--color-text);color:#fff">Übernehmen und neu scannen</button>
+          </div>
+        </sc-if>
+        <div style="padding:18px 20px 26px;font-size:11px;letter-spacing:.05em;color:var(--color-neutral-700);line-height:1.8">Verifikationsstatus Anhang A: A3 teilweise (2026-09-06) · A1, A4–A11 offen. Solange A1 offen ist, bleibt der 5er-Gold-Pfad Paper-Trading.</div>
+      </div>
+    </sc-if>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;accentColor&quot;:{&quot;editor&quot;:&quot;color&quot;,&quot;default&quot;:&quot;#ec3013&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;options&quot;:[&quot;#ec3013&quot;,&quot;#201e1d&quot;,&quot;#1f5c3a&quot;,&quot;#1c3fa8&quot;]},&quot;showRejected&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;}}">
+const CANDS = [
+  {
+    id: "c1", collection: "The Bank Collection", collectionId: "set_bank",
+    target: "M4A1-S | Vari-Camo (MW)", targetSkinId: "skin_m4a1s_varicamo",
+    targetWear: "MW", way: "A", status: "geplant", contractType: "10er, non-StatTrak",
+    paper: false, cIn: 1580, churn: 210, tDays: "12", maxRepeats: "9/4", priceAge: 0,
+    floatBudget: "0.0642",
+    inputs: [
+      { skin: "SG 553 | Damascus Steel", float: "0.0413", price: 142, listing: "4038719262", src: "Steam" },
+      { skin: "SG 553 | Damascus Steel", float: "0.0498", price: 149, listing: "4038712740", src: "Steam" },
+      { skin: "Tec-9 | Vari-Camo", float: "0.0521", price: 151, listing: "4038702118", src: "Steam" },
+      { skin: "Tec-9 | Vari-Camo", float: "0.0566", price: 154, listing: "4038698443", src: "Steam" },
+      { skin: "SG 553 | Damascus Steel", float: "0.0602", price: 156, listing: "4038691025", src: "Steam" },
+      { skin: "Tec-9 | Vari-Camo", float: "0.0648", price: 158, listing: "4038688901", src: "Steam" },
+      { skin: "SG 553 | Damascus Steel", float: "0.0671", price: 161, listing: "4038680337", src: "Steam" },
+      { skin: "Tec-9 | Vari-Camo", float: null, price: 165, listing: null, src: "offen" },
+      { skin: "Tec-9 | Vari-Camo", float: null, price: 170, listing: null, src: "offen" },
+      { skin: "SG 553 | Damascus Steel", float: null, price: 174, listing: null, src: "offen" }
+    ],
+    outcomes: [
+      { skin: "P90 | Grim", wear: "MW", outFloat: "0.1042", p: [7, 16], sell: 1200, d: 0.05 },
+      { skin: "MP7 | Urban Hazard", wear: "MW", outFloat: "0.0983", p: [5, 16], sell: 2400, d: 0.05 },
+      { skin: "M4A1-S | Vari-Camo", wear: "MW", outFloat: "0.0871", p: [3, 16], sell: 2900, d: 0.05 },
+      { skin: "AWP | Worm God", wear: "FN", outFloat: "0.0654", p: [1, 16], sell: 6500, d: 0.15 }
+    ],
+    shared: ["4038702118 (auch in Kandidat 3)"],
+    procurement: [["erwartete Käufe", "24"], ["p je Kauf", "1/8"], ["churn_cost", "2,10 €"]],
+    timeline: [["1", "Beschaffung der 3 offenen Slots über Float-Filter (Weg A)", "5 d"], ["2", "Contract, Hold des Outputs", "7 d"], ["3", "Verkauf zum P25 des Ziel-Outcomes", "4 d"]],
+    warnings: [
+      "3 Slots ohne bekannten Float: Status geplant, Float-Budget 0.0642 je offenem Slot.",
+      "Listing 4038702118 steckt auch in Kandidat 3 — nur einmal kaufbar (3.5).",
+      "Preisdaten 0 min alt, Volumen 27 Verkäufe/30 d → Liquiditätsabschlag 5 % (params: liquidity_discount.ge10)."
+    ],
+    history: [2260, 2210, 2295, 2340, 2280, 2190, 2150, 2205, 2260, 2310, 2380, 2420, 2350, 2290, 2240, 2200, 2255, 2330, 2400, 2445, 2390, 2320, 2270, 2310, 2360, 2420, 2470, 2410, 2355, 2400]
+  },
+  {
+    id: "c2", collection: "The Dust 2 Collection", collectionId: "set_dust_2",
+    target: "AK-47 | Safari Mesh (FN)", targetSkinId: "skin_ak47_safari_mesh",
+    targetWear: "FN", way: "A", status: "exakt", contractType: "10er, non-StatTrak",
+    paper: false, cIn: 900, churn: 140, tDays: "9", maxRepeats: "7/3", priceAge: 3,
+    floatBudget: "0.0700",
+    inputs: [
+      { skin: "MP9 | Sand Dashed", float: "0.0311", price: 84, listing: "4038655104", src: "Steam" },
+      { skin: "MP9 | Sand Dashed", float: "0.0342", price: 86, listing: "4038651772", src: "Steam" },
+      { skin: "Glock-18 | Sand Dune", float: "0.0388", price: 87, listing: "4038650018", src: "Steam" },
+      { skin: "Glock-18 | Sand Dune", float: "0.0401", price: 88, listing: "4038644903", src: "Steam" },
+      { skin: "MP9 | Sand Dashed", float: "0.0433", price: 89, listing: "4038641220", src: "Steam" },
+      { skin: "Glock-18 | Sand Dune", float: "0.0470", price: 90, listing: "4038637781", src: "Steam" },
+      { skin: "MP9 | Sand Dashed", float: "0.0492", price: 91, listing: "4038633094", src: "Steam" },
+      { skin: "Glock-18 | Sand Dune", float: "0.0518", price: 93, listing: "4038629550", src: "Steam" },
+      { skin: "MP9 | Sand Dashed", float: "0.0547", price: 95, listing: "4038625117", src: "Steam" },
+      { skin: "Glock-18 | Sand Dune", float: "0.0581", price: 97, listing: "4038620884", src: "Steam" }
+    ],
+    outcomes: [
+      { skin: "Nova | Predator", wear: "FN", outFloat: "0.0448", p: [2, 5], sell: 800, d: 0.05 },
+      { skin: "AK-47 | Safari Mesh", wear: "FN", outFloat: "0.0448", p: [2, 5], sell: 1400, d: 0.05 },
+      { skin: "USP-S | Forest Leaves", wear: "FN", outFloat: "0.0448", p: [1, 5], sell: 2600, d: 0.15 }
+    ],
+    shared: [],
+    procurement: [["erwartete Käufe", "10"], ["p je Kauf", "1/1"], ["churn_cost", "1,40 €"]],
+    timeline: [["1", "Alle 10 Inputs liegen als Listing vor — direkt kaufbar", "0 d"], ["2", "Contract, Hold des Outputs", "7 d"], ["3", "Verkauf zum P25 des Ziel-Outcomes", "4 d"]],
+    warnings: [
+      "Alle Floats bekannt (Status exakt) — outFloat 0.0448 ist gerechnet, nicht geschätzt.",
+      "USP-S | Forest Leaves: 14 Verkäufe/30 d → Abschlag 15 % (params: liquidity_discount.ge10)."
+    ],
+    history: [1310, 1290, 1345, 1380, 1420, 1390, 1350, 1310, 1275, 1300, 1360, 1400, 1440, 1470, 1420, 1385, 1340, 1360, 1405, 1450, 1490, 1460, 1420, 1395, 1370, 1400, 1440, 1465, 1430, 1400]
+  },
+  {
+    id: "c3", collection: "The Mirage Collection", collectionId: "set_mirage",
+    target: "Tec-9 | Vari-Camo (FN)", targetSkinId: "skin_tec9_varicamo",
+    targetWear: "FN", way: "B2", status: "exakt", contractType: "10er, non-StatTrak",
+    paper: false, cIn: 640, churn: 95, tDays: "14", maxRepeats: "5/3", priceAge: 3,
+    floatBudget: "0.0700",
+    inputs: [
+      { skin: "P250 | Sand Dune", float: "0.0208", price: 58, listing: "cf-8812004", src: "CSFloat" },
+      { skin: "P250 | Sand Dune", float: "0.0244", price: 59, listing: "cf-8811880", src: "CSFloat" },
+      { skin: "MAC-10 | Urban DDPAT", float: "0.0290", price: 61, listing: "cf-8811742", src: "CSFloat" },
+      { skin: "MAC-10 | Urban DDPAT", float: "0.0325", price: 62, listing: "cf-8811611", src: "CSFloat" },
+      { skin: "P250 | Sand Dune", float: "0.0371", price: 63, listing: "cf-8811509", src: "CSFloat" },
+      { skin: "MAC-10 | Urban DDPAT", float: "0.0402", price: 64, listing: "cf-8811388", src: "CSFloat" },
+      { skin: "P250 | Sand Dune", float: "0.0437", price: 65, listing: "cf-8811260", src: "CSFloat" },
+      { skin: "MAC-10 | Urban DDPAT", float: "0.0468", price: 68, listing: "4038702118", src: "Steam" },
+      { skin: "P250 | Sand Dune", float: "0.0501", price: 69, listing: "cf-8811004", src: "CSFloat" },
+      { skin: "MAC-10 | Urban DDPAT", float: "0.0534", price: 71, listing: "cf-8810877", src: "CSFloat" }
+    ],
+    outcomes: [
+      { skin: "Five-SeveN | Orange Peel", wear: "FN", outFloat: "0.0398", p: [1, 2], sell: 500, d: 0.05 },
+      { skin: "Tec-9 | Vari-Camo", wear: "FN", outFloat: "0.0398", p: [1, 3], sell: 1100, d: 0.05 },
+      { skin: "AUG | Storm", wear: "FN", outFloat: "0.0398", p: [1, 6], sell: 2300, d: 0.15 }
+    ],
+    shared: ["4038702118 (auch in Kandidat 1)"],
+    procurement: [["erwartete Käufe", "10"], ["Trade Protection", "7 d"], ["churn_cost", "0,95 €"]],
+    timeline: [["1", "Kauf auf CSFloat (Weg B2), Trade Protection läuft", "7 d"], ["2", "Contract, Hold des Outputs", "7 d"], ["3", "Verkauf zum P25 des Ziel-Outcomes", "4 d"]],
+    warnings: [
+      "Weg B2: 7 Tage Trade Protection (A3 nur teilweise verifiziert, pessimistisch angesetzt).",
+      "Listing 4038702118 steckt auch in Kandidat 1 — nur einmal kaufbar (3.5)."
+    ],
+    history: [1080, 1105, 1140, 1120, 1085, 1060, 1095, 1130, 1165, 1140, 1110, 1075, 1050, 1085, 1120, 1150, 1180, 1155, 1125, 1095, 1070, 1100, 1135, 1160, 1185, 1160, 1130, 1105, 1085, 1100]
+  }
+];
+
+const REJECTED = [
+  { name: "AWP | Worm God (FN) · The Dust 2 Collection", reason: "HitRate 3/8 < HR_min" },
+  { name: "★ Karambit | Vanilla · Gold-Pool 5er", reason: "ROI 4/343 < roi_min 0.10 · nur Paper-Trading (A1)" },
+  { name: "Nova | Predator (MW) · The Bank Collection", reason: "Output-Liquidität 6 Verkäufe/30 d < n_sales_min 10" }
+];
+
+const SKIPPED = [
+  { name: "The Italy Collection", reason: "nicht im Universum (nicht ausgewählt)" },
+  { name: "P250 | Sand Dune (FT)", reason: "item_nameid fehlt in der DB (v7.1 #20)" },
+  { name: "AUG | Storm (MW)", reason: "Budget je Scan aufgebraucht (steam_rate_limit_per_min 20)" }
+];
+
+const PARAMS = [
+  { key: "roi_min", value: "0.10", note: "harte Untergrenze 0, nicht unterschreitbar" },
+  { key: "hitrate_min_default", value: "0.50", note: "Vorbelegung der Nutzereingabe HR_min" },
+  { key: "c_max_default", value: "2000", note: "Cent — Vorbelegung von C_max" },
+  { key: "n_sales_min", value: "10", note: "Mindestvolumen 30 d, sonst Kandidat verworfen" },
+  { key: "fee_steam", value: "0.05", note: "Steam-Anteil, stückweise mit fee_min_cent" },
+  { key: "fee_game", value: "0.10", note: "Spiel-Anteil, stückweise mit fee_min_cent" },
+  { key: "fee_min_cent", value: "1", note: "Mindestgebühr je Anteil (A11 offen)" },
+  { key: "fx_r_initial", value: "0.70", note: "A6, pessimistischer Platzhalter für r" },
+  { key: "p_pessimism", value: "0.5", note: "A4, Abschlag auf die Trefferwahrscheinlichkeit" },
+  { key: "repeat_divisor", value: "3", note: "Teiler von V_30d in max_repeats (0.1)" },
+  { key: "position_size", value: "0.025", note: "Anteil der Bankroll je Contract (Anhang C)" },
+  { key: "sell_price_percentile", value: "0.25", note: "P25, volumengewichtet über Stundenmediane" },
+  { key: "b2_trade_protection_days", value: "7", note: "Weg B2, A3 pessimistisch" },
+  { key: "scan_interval_min", value: "30", note: "Abstand zweier Scans" }
+];
+
+const INK = "var(--color-text)";
+const MUTED = "var(--color-neutral-700)";
+const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+
+class Component extends DCLogic {
+  state = {
+    screen: "scan", selected: null, scanning: false,
+    cMax: 2000, hrMin: 0.5, roiMin: 0.1, wears: ["FN", "MW"], gold: false, statTrak: false,
+    bankroll: 60000, sort: "ev",
+    collections: ["set_bank", "set_dust_2", "set_mirage"],
+    params: PARAMS.map(p => p.value)
+  };
+
+  get accent() { return this.props.accentColor ?? "#ec3013"; }
+
+  componentDidMount() { this.syncAccent(); }
+  componentDidUpdate() { this.syncAccent(); }
+  syncAccent() {
+    const a = this.accent;
+    let el = document.getElementById("dc-accent-vars");
+    if (!el) { el = document.createElement("style"); el.id = "dc-accent-vars"; document.head.appendChild(el); }
+    const tint = p => `color-mix(in oklab, ${a} ${p}%, #fff)`;
+    const shade = p => `color-mix(in oklab, ${a} ${p}%, #000)`;
+    const css = ":root{--color-accent:" + a +
+      ";--color-accent-900:" + shade(62) + ";--color-accent-800:" + shade(74) +
+      ";--color-accent-700:" + shade(84) + ";--color-accent-600:" + shade(93) +
+      ";--color-accent-500:" + a + ";--color-accent-400:" + tint(74) +
+      ";--color-accent-300:" + tint(50) + ";--color-accent-200:" + tint(28) +
+      ";--color-accent-100:" + tint(13) + ";--color-accent-50:" + tint(6) + "}";
+    if (el.textContent !== css) el.textContent = css;
+  }
+
+  euro(cent) { return (cent / 100).toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €"; }
+  pct(x) { return (x * 100).toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " %"; }
+  pctShort(x) { return Math.round(x * 100) + " %"; }
+  frac(num, den) { const g = gcd(Math.abs(num), Math.abs(den)) || 1; return (num / g) + "/" + (den / g); }
+
+  compute(c) {
+    const cTotal = c.cIn + c.churn;
+    const outs = c.outcomes.map(o => {
+      const eff = Math.floor(o.sell * (1 - o.d));
+      return { ...o, eff, profit: eff - cTotal, pv: o.p[0] / o.p[1] };
+    });
+    const evExact = outs.reduce((s, o) => s + o.pv * o.eff, 0) - cTotal;
+    const hit = outs.filter(o => o.profit > 0).reduce((s, o) => s + o.pv, 0);
+    const den = outs.reduce((a, o) => a * o.p[1], 1);
+    const probSum = this.frac(outs.reduce((s, o) => s + (o.p[0] * den) / o.p[1], 0), den);
+    return { ...c, cTotal, outs, ev: Math.trunc(evExact), roi: evExact / cTotal, hit, probSum };
+  }
+
+  get list() {
+    const all = CANDS.map(c => this.compute(c))
+      .filter(c => c.cTotal <= this.state.cMax * 1.05)
+      .filter(c => c.hit >= this.state.hrMin - 1e-9 && c.roi >= this.state.roiMin - 1e-9);
+    const key = this.state.sort;
+    return all.sort((a, b) => key === "roi" ? b.roi - a.roi : key === "cost" ? a.cTotal - b.cTotal : b.ev - a.ev);
+  }
+
+  chip(on, block) {
+    return `font-family:var(--font-body);font-size:11px;font-weight:600;letter-spacing:.07em;padding:8px 13px;border-radius:999px;background:${on ? this.accent : "transparent"};border:1px solid ${on ? this.accent : "var(--color-line)"};color:${on ? "#fff" : MUTED};cursor:pointer;text-align:${block ? "left" : "center"}${block ? ";width:100%;border-radius:12px;padding:9px 13px" : ""}`;
+  }
+
+  rowsFor(list) {
+    return list.map((c, i) => ({
+      index: String(i + 1).padStart(2, "0"),
+      target: c.target, collection: c.collection,
+      sub: "Weg " + c.way + " · " + c.status + " · EV " + this.euro(c.ev) + " · T " + c.tDays + " d",
+      statusLine: c.status + " · " + c.contractType,
+      roiPct: this.pct(c.roi), hitPct: this.pct(c.hit), cTotal: this.euro(c.cTotal),
+      cells: [
+        { label: "ROI", value: this.pct(c.roi), color: "var(--color-accent-700)" },
+        { label: "HitRate", value: this.pct(c.hit), color: INK },
+        { label: "Kosten C", value: this.euro(c.cTotal), color: INK }
+      ],
+      open: () => this.setState({ screen: "detail", selected: c.id })
+    }));
+  }
+
+  detailVals(list) {
+    const idx = Math.max(0, list.findIndex(c => c.id === this.state.selected));
+    const c = list[idx] || list[0];
+    if (!c) return { metrics: [], inputs: [], outcomes: [], warnings: [], math: [], procurement: [], timeline: [] };
+    const known = c.inputs.filter(i => i.float).length;
+    const lo = Math.min(...c.history, c.cTotal), hi = Math.max(...c.history, c.cTotal);
+    const span = hi - lo || 1;
+    const y = v => (150 - ((v - lo) / span) * 130).toFixed(1);
+    const points = c.history.map((v, i) => `${(i * 600 / (c.history.length - 1)).toFixed(1)},${y(v)}`).join(" ");
+    const target = c.outs.find(o => o.skin === c.target.split(" (")[0].replace("★ ", "")) || c.outs[c.outs.length - 1];
+    const fee = x => Math.max(1, Math.floor(x * 0.05)) + Math.max(1, Math.floor(x * 0.10));
+    const cell = (label, value, note) => ({ label, value, note, color: INK, labelColor: MUTED, bg: "transparent" });
+    return {
+      index: String(idx + 1).padStart(2, "0"), count: String(list.length).padStart(2, "0"),
+      target: c.target, status: c.status, paper: c.paper,
+      head1: c.collection + " · " + c.collectionId + " · Ziel-Wear " + c.targetWear + " · " + c.contractType,
+      head2: "Weg " + c.way + " · T_beschaffung " + c.tDays + " Tage · max_repeats " + c.maxRepeats + " · Preisdaten " + c.priceAge + " min alt",
+      way: c.way,
+      metrics: [
+        { label: "ROI", value: this.pct(c.roi), note: "exakt " + c.roi.toFixed(4), color: "#fff", labelColor: "rgba(255,255,255,.85)", bg: this.accent },
+        cell("EV", this.euro(c.ev), c.ev + " ct"),
+        cell("HitRate", this.pct(c.hit), "Outcomes über C_total"),
+        cell("C_in", this.euro(c.cIn), c.inputs.length + " Inputs"),
+        cell("churn_cost", this.euro(c.churn), "Rejects, Gebühren"),
+        cell("C_total", this.euro(c.cTotal), "≤ C_max " + this.euro(this.state.cMax))
+      ],
+      inputHead: known + " von " + c.inputs.length + " Floats bekannt · Budget " + c.floatBudget + " je offenem Slot",
+      inputs: c.inputs.map((i, n) => ({
+        slot: String(n + 1).padStart(2, "0"), skin: i.skin,
+        floatText: i.float || "—", floatColor: i.float ? INK : "var(--color-accent-700)",
+        norm: i.float ? "norm " + (parseFloat(i.float) / 0.07).toFixed(4) : "Budget " + c.floatBudget,
+        price: this.euro(i.price), source: i.listing ? i.src + " " + i.listing : "offen · Weg " + c.way
+      })),
+      outcomes: c.outs.map(o => ({
+        skin: o.skin, wear: o.wear ? "Wear " + o.wear : "—",
+        outFloat: o.outFloat || "float_unknown", floatColor: o.outFloat ? INK : "var(--color-accent-700)",
+        prob: this.frac(o.p[0], o.p[1]), probPct: this.pct(o.pv),
+        sell: this.euro(o.sell), discount: "· L −" + Math.round(o.d * 100) + " %",
+        effective: this.euro(o.eff),
+        profit: (o.profit > 0 ? "+" : "−") + this.euro(Math.abs(o.profit)),
+        profitColor: o.profit > 0 ? INK : "var(--color-accent-700)"
+      })),
+      probSum: c.probSum, ev: this.euro(c.ev), cIn: this.euro(c.cIn), cTotal: this.euro(c.cTotal),
+      shared: c.shared.length ? c.shared.join(" · ") : "—",
+      procurement: c.procurement.map(([label, value]) => ({ label, value })),
+      timeline: c.timeline.map(([step, text, days]) => ({ step, text, days })),
+      hasWarnings: c.warnings.length > 0,
+      warnings: c.warnings.map(text => ({ text })),
+      math: [
+        { expr: "Verkäufer nennt X — Ziel-Outcome " + target.skin, value: this.euro(target.sell), color: INK },
+        { expr: "Gebühr = max(1, ⌊X·0.05⌋) + max(1, ⌊X·0.10⌋)", value: fee(target.sell) + " ct", color: MUTED },
+        { expr: "sell(o) = P25 netto, volumengewichtet", value: this.euro(target.sell), color: INK },
+        { expr: "L = Liquiditätsabschlag " + Math.round(target.d * 100) + " % → effektiv", value: this.euro(target.eff), color: INK },
+        { expr: "EV = Σ P(o) · effektiv − C_total", value: this.euro(c.ev), color: INK },
+        { expr: "ROI = EV / C_total", value: this.pct(c.roi), color: "var(--color-accent-700)" }
+      ],
+      p25: this.euro(target.sell), priceAge: c.priceAge + " min alt",
+      chartPoints: points, chartLo: this.euro(lo), chartHi: this.euro(hi),
+      chartCostY: y(c.cTotal),
+      chartCostTop: "calc(16px + " + ((parseFloat(y(c.cTotal)) / 160) * 190).toFixed(1) + "px)"
+    };
+  }
+
+  renderVals() {
+    const s = this.state;
+    const list = this.list;
+    const top = list[0];
+    const set = patch => this.setState(patch);
+    const num = (e, fallback) => { const v = parseFloat(String(e.target.value).replace(",", ".")); return isNaN(v) ? fallback : v; };
+    const bankrollLimit = s.bankroll * 0.025;
+    const dirty = s.params.filter((v, i) => v !== PARAMS[i].value).length;
+    const onDetail = s.screen === "detail";
+    const tab = (name, numText, label) => {
+      const on = s.screen === name || (name === "scan" && onDetail);
+      return {
+        num: numText, label,
+        style: `font-family:var(--font-body);font-size:12px;font-weight:600;letter-spacing:.04em;padding:9px 17px;border-radius:999px;border:none;cursor:pointer;background:${on ? "var(--color-surface)" : "transparent"};color:${on ? "var(--color-text)" : MUTED};box-shadow:${on ? "0 1px 2px rgba(32,30,29,.16)" : "none"}`,
+        go: () => set({ screen: name })
+      };
+    };
+
+    return {
+      isScan: s.screen === "scan", isList: s.screen === "list", isDetail: onDetail, isSettings: s.screen === "settings",
+      goBack: () => set({ screen: "scan" }),
+      tabs: [tab("scan", "01", "Übersicht"), tab("list", "02", "Kandidaten"), tab("settings", "03", "Params")],
+
+      statusCells: [
+        { label: "Anfragen je Scan", value: s.scanning ? "…" : "184 / 600", color: INK },
+        { label: "Budget", value: "nicht aufgebraucht", color: INK },
+        { label: "Letzter Scan", value: s.scanning ? "läuft" : "3 min", color: s.scanning ? "var(--color-accent-700)" : INK },
+        { label: "Universum", value: s.collections.length + " Collections", color: INK }
+      ],
+
+      hasTop: !!top,
+      resultCountText: list.length + " Kandidaten · " + REJECTED.length + " verworfen",
+      top: top ? {
+        target: top.target, collection: top.collection, status: top.status, way: top.way,
+        contractType: top.contractType, paper: top.paper,
+        roiShort: this.pctShort(top.roi), roiFrac: top.roi.toFixed(4),
+        tDays: top.tDays, maxRepeats: top.maxRepeats, priceAge: top.priceAge + " min alt",
+        cells: [
+          { label: "EV", value: this.euro(top.ev), note: top.ev + " ct" },
+          { label: "HitRate", value: this.pct(top.hit), note: "Outcomes über C_total" },
+          { label: "C_total", value: this.euro(top.cTotal), note: "C_in " + this.euro(top.cIn) + " + churn " + this.euro(top.churn) },
+          { label: "Contract", value: top.way === "A" ? "Weg A" : "Weg " + top.way, note: top.contractType }
+        ]
+      } : {},
+      openTop: () => top && set({ screen: "detail", selected: top.id }),
+
+      rows: this.rowsFor(list),
+      showRejected: this.props.showRejected ?? true,
+      rejected: REJECTED, skipped: SKIPPED,
+
+      cMaxEuro: (s.cMax / 100).toFixed(2), cMaxCent: s.cMax,
+      setCMax: e => set({ cMax: Math.max(1, Math.round(num(e, s.cMax / 100) * 100)) }),
+      bankrollEuro: (s.bankroll / 100).toFixed(2),
+      setBankroll: e => set({ bankroll: Math.max(0, Math.round(num(e, s.bankroll / 100) * 100)) }),
+      bankrollWarning: s.cMax > bankrollLimit
+        ? "C_max " + this.euro(s.cMax) + " liegt über der Positionsgröße " + this.euro(bankrollLimit) + " (2,5 % der Bankroll)"
+        : false,
+
+      runScan: () => { set({ scanning: true }); setTimeout(() => set({ scanning: false }), 900); },
+      scanBtnLabel: s.scanning ? "Scan läuft …" : "Scan starten",
+      scanBtnStyle: `width:100%;margin-top:20px;font-family:var(--font-body);font-size:13px;font-weight:700;letter-spacing:.1em;padding:15px 16px;border-radius:14px;background:${s.scanning ? "var(--color-neutral-400)" : this.accent};color:#fff;border:none;cursor:pointer;text-align:center`,
+
+      hrMin: s.hrMin, hrMinText: this.pct(s.hrMin), setHrMin: e => set({ hrMin: num(e, s.hrMin) }),
+      roiMin: s.roiMin, roiMinText: this.pct(s.roiMin), setRoiMin: e => set({ roiMin: num(e, s.roiMin) }),
+      wearOptions: ["FN", "MW", "FT", "WW", "BS"].map(w => ({
+        label: w, style: this.chip(s.wears.includes(w)),
+        toggle: () => set({ wears: s.wears.includes(w) ? s.wears.filter(x => x !== w) : [...s.wears, w] })
+      })),
+      collectionOptions: [["set_bank", "The Bank Collection"], ["set_dust_2", "The Dust 2 Collection"], ["set_mirage", "The Mirage Collection"], ["set_italy", "The Italy Collection"]].map(([id, label]) => ({
+        label, style: this.chip(s.collections.includes(id), true),
+        toggle: () => set({ collections: s.collections.includes(id) ? s.collections.filter(x => x !== id) : [...s.collections, id] })
+      })),
+      goldState: s.gold ? "an" : "aus", goldStyle: this.chip(s.gold, true),
+      toggleGold: () => set({ gold: !s.gold }),
+      statTrakState: s.statTrak ? "an" : "aus", statTrakStyle: this.chip(s.statTrak, true),
+      toggleStatTrak: () => set({ statTrak: !s.statTrak }),
+
+      sortOptions: [["ev", "EV"], ["roi", "ROI"], ["cost", "Kosten"]].map(([k, label]) => ({
+        label, style: this.chip(s.sort === k), pick: () => set({ sort: k })
+      })),
+
+      detail: this.detailVals(list),
+
+      paramRows: PARAMS.map((p, i) => ({
+        key: p.key, note: p.note, value: s.params[i],
+        onChange: e => { const next = [...s.params]; next[i] = e.target.value; set({ params: next }); },
+        inputStyle: `flex:0 0 130px;background:transparent;border:none;border-bottom:1px solid ${s.params[i] !== p.value ? this.accent : "var(--color-line)"};padding:6px 0;font-family:var(--font-body);font-size:18px;font-weight:800;letter-spacing:-.01em;color:${s.params[i] !== p.value ? "var(--color-accent-700)" : "var(--color-text)"};text-align:right;font-variant-numeric:tabular-nums`
+      })),
+      paramsDirty: dirty > 0, dirtyCount: dirty,
+      resetParams: () => set({ params: PARAMS.map(p => p.value) }),
+      saveParams: () => { set({ scanning: true }); setTimeout(() => set({ scanning: false, screen: "scan" }), 700); }
+    };
+  }
+}
+</script>
+</body>
+</html>
