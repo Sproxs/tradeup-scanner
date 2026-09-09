@@ -148,6 +148,17 @@ Gold-Kandidaten (seit Schritt 13c)
 Ein Gold-Kandidat entsteht damit End-to-End; die Anzeige bleibt unveraendert
 (Paper-Trading-Hinweis nach A1, `float_unknown`, Float-Budget je Slot, 3.5).
 
+Anzeigemodell (seit Schritt 14a)
+================================
+
+`max_repeats` (Entscheidung 6, Festlegung E), das Alter der Preisdaten (Entscheidung 9,
+Festlegung J), der Ziel-Outcome-Name, die Fehlwerte (Festlegung B: `EM_DASH`,
+`FLOAT_UNKNOWN`, der Paper-Trading-Hinweis) und das JSON-Dokument (`--json`) stehen jetzt in
+`tradeup.viewmodel`; `cli.py` holt sie ueber `viewmodel.build(scan, request, now, conn)`.
+Die Textausgabe bleibt hier und formatiert weiter selbst: sie ist das englische Format der
+Kommandozeile ("13.67 %"), das Modell das deutsche der Weboberflaeche ("13,67 %") - zwei
+Zielformate, zwei Formatierer (14a Festlegung G).
+
 Beruehrte Annahmen aus Anhang A: A1 (5er-Pfad nur Paper-Trading - deshalb `--gold`
 standardmaessig aus und der Hinweis je Gold-Kandidat), A6 (`r` bleibt der pessimistische
 Platzhalter aus params, den `pipeline` setzt), A7/A9 mittelbar ueber die Preise des Scans.
@@ -160,11 +171,11 @@ import sqlite3
 import sys
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from fractions import Fraction
 from typing import Any, TextIO
 
-from tradeup import db, params, pipeline, search, steam_client, steam_listings, wear
+from tradeup import db, params, pipeline, search, steam_client, steam_listings, viewmodel, wear
 from tradeup import schema as schema_pkg
 
 EXIT_OK = 0
@@ -178,15 +189,6 @@ EXIT_USER_ERROR = 2
 
 EXIT_DATA_ERROR = 3
 """Datenfehler: `pipeline.UniverseTooLarge` oder `schema.SchemaError` (Festlegung F)."""
-
-EM_DASH = "—"
-"""Fehlwert in der Anzeige (Festlegung B); nie eine 0 - eine 0 waere eine Aussage."""
-
-FLOAT_UNKNOWN = "float_unknown"
-"""2.3 v7.1 #19: Outcome ohne Float-Range - "`outFloat_o` entfaellt"."""
-
-PAPER_TRADING_NOTE = "nur Paper-Trading (A1)"
-"""A1: "Bis verifiziert: 5er-Pfad nur im Paper-Trading" - steht an jedem 5er-Kandidaten."""
 
 NAMEID_SOURCE = "CLI nameid add (v7.1 #20, von Hand nachgetragen)"
 """Herkunft der `item_nameid` (Festlegung G); geparst wird sie nie."""
@@ -214,12 +216,6 @@ _LIST_INDENT = "    "
 
 _SEP = "  "
 """Trennung der Felder innerhalb einer Listenzeile (Festlegung A)."""
-
-_YES = "ja"
-"""Anzeige von `budget_exhausted = True` (3.4)."""
-
-_NO = "nein"
-"""Anzeige von `budget_exhausted = False` (3.4)."""
 
 _PERCENT_FORMAT = ".2%"
 """Anzeigeformat der Prozentangabe (Festlegung C); gerechnet wird mit `Fraction`."""
@@ -457,129 +453,49 @@ def _clients(conn: Any, now: datetime, deps: Deps) -> pipeline.Clients:
 
 # --- Anzeige (Nutzerfluss Schritt 5) ------------------------------------------------------------
 
-@dataclass(frozen=True)
-class _View:
-    """Ein Kandidat mit dem, was erst die Anzeige rechnet: `max_repeats` und Datenalter."""
-
-    candidate: search.Candidate
-    max_repeats: Fraction | None
-    price_age_min: int | None
-
-
-def _dash(value: Any) -> str:
-    """Fehlwert als Geviertstrich (Festlegung B)."""
-    return EM_DASH if value is None else str(value)
-
-
 def _percent(value: Fraction) -> str:
-    """Prozent als reine Anzeige neben dem exakten Bruch (Festlegung C)."""
+    """Prozent als reine Anzeige neben dem exakten Bruch (Festlegung C).
+
+    Das englische Format der Kommandozeile ("13.67 %"); die deutsche Anzeige der
+    Weboberflaeche steht in `viewmodel.percent` (Schritt 14a, Festlegung G).
+    """
     return format(float(value), _PERCENT_FORMAT).replace(_PERCENT_SIGN, _PERCENT_SPACED)
 
 
-def _target_market_hash_name(candidate: search.Candidate, universe: search.Universe) -> str | None:
-    """Market-Hash-Name des Ziel-Outcomes (Entscheidung 9); ohne Stammdaten unbekannt."""
-    for outcome in candidate.outcomes:
-        if outcome.skin_id == candidate.target_skin_id and outcome.gold_item is not None:
-            return pipeline.gold_market_hash_name(outcome.gold_item, outcome.wear)
-    skin = universe.skins.get(candidate.target_skin_id)
-    if skin is None:
-        return None
-    stage = candidate.target_wear if candidate.target_wear in wear.ORDER else None
-    return steam_client.market_hash_name(skin.name, stage, False, False)
-
-
-def _price_age_min(
-    candidate: search.Candidate, universe: search.Universe, conn: Any, now: datetime
-) -> int | None:
-    """Alter der Preisdaten in ganzen Minuten (Entscheidung 9, Festlegung J)."""
-    name = _target_market_hash_name(candidate, universe)
-    if name is None:
-        return None
-    cached = db.get_cached(conn, steam_client.ENDPOINT_PRICEHISTORY, name)
-    if cached is None:
-        return None
-    fetched_at, _body = cached
-    return (now - datetime.fromisoformat(fetched_at)) // timedelta(minutes=1)
-
-
-def _max_repeats(
-    candidate: search.Candidate, universe: search.Universe, p: dict[str, Any]
-) -> Fraction | None:
-    """0.1: `min(beschaffbare Inputs / n, V_30d(Output) / repeat_divisor)` (Festlegung E)."""
-    if not candidate.inputs:
-        return None
-    skin_ids = {entry.skin_id for entry in candidate.inputs}
-    usable = sum(
-        1
-        for listing in universe.steam_listings
-        if listing.skin_id in skin_ids and listing.float_text is not None
-    )
-    price = universe.prices.get((candidate.target_skin_id, candidate.target_wear))
-    if price is None:
-        return None
-    return min(
-        Fraction(usable, len(candidate.inputs)),
-        Fraction(int(price.volume_30d), int(p["repeat_divisor"])),
-    )
-
-
-def _view(
-    candidate: search.Candidate,
-    universe: search.Universe,
-    conn: Any,
-    now: datetime,
-    p: dict[str, Any],
-) -> _View:
-    """Alles, was die Anzeige eines Kandidaten ueber `search` hinaus braucht."""
-    return _View(
-        candidate=candidate,
-        max_repeats=_max_repeats(candidate, universe, p),
-        price_age_min=_price_age_min(candidate, universe, conn, now),
-    )
-
-
-def _norm_field(entry: search.CandidateInput, candidate: search.Candidate) -> str:
+def _norm_field(entry: viewmodel.InputView, candidate: viewmodel.CandidateView) -> str:
     """`norm_i` bei bekanntem Float, sonst das Float-Budget des offenen Slots (Schritt 5)."""
     if entry.norm is None:
-        return f"Budget {_dash(candidate.float_budget_per_slot)}"
+        return f"Budget {candidate.float_budget_text}"
     return f"norm {entry.norm}"
 
 
-def _input_line(slot: int, entry: search.CandidateInput, candidate: search.Candidate) -> str:
+def _input_line(entry: viewmodel.InputView, candidate: viewmodel.CandidateView) -> str:
     """"die n konkreten Inputs: Skin, exakter Float, norm_i, Preis, Listing-Link"."""
     return (
-        f"{_LIST_INDENT}{slot}{_SEP}{entry.skin_id}{_SEP}float {_dash(entry.float_text)}"
+        f"{_LIST_INDENT}{entry.slot}{_SEP}{entry.skin_id}{_SEP}float {entry.float_text}"
         f"{_SEP}{_norm_field(entry, candidate)}{_SEP}{entry.price_cent} ct"
-        f"{_SEP}Listing {_dash(entry.listing_id)}"
+        f"{_SEP}Listing {entry.listing_text}"
     )
 
 
-def _outcome_line(outcome: search.CandidateOutcome, c_total_cent: int) -> str:
+def _outcome_line(outcome: viewmodel.OutcomeView) -> str:
     """"Skin, exakter outFloat_o, Wear, P(o), sell(o), Gewinn/Verlust" (Festlegung D)."""
-    out_float = FLOAT_UNKNOWN if outcome.out_float is None else str(outcome.out_float)
-    profit = outcome.effective_sell_cent - c_total_cent
     return (
-        f"{_LIST_INDENT}{outcome.skin_id}{_SEP}outFloat {out_float}{_SEP}{_dash(outcome.wear)}"
-        f"{_SEP}P(o) {outcome.prob}{_SEP}sell {outcome.sell_cent} ct"
-        f"{_SEP}effektiv {outcome.effective_sell_cent} ct{_SEP}{profit:+d} ct"
+        f"{_LIST_INDENT}{outcome.skin_id}{_SEP}outFloat {outcome.out_float_text}"
+        f"{_SEP}{outcome.wear_text}{_SEP}P(o) {outcome.prob_text}"
+        f"{_SEP}sell {outcome.sell_cent} ct"
+        f"{_SEP}effektiv {outcome.effective_sell_cent} ct{_SEP}{outcome.profit_cent:+d} ct"
     )
 
 
 def _shared_text(listing_ids: Iterable[str]) -> str:
     """3.5: Markierung geteilter Listings; die leere Menge ist ein Fehlwert (Festlegung B)."""
     shared = sorted(listing_ids)
-    return _SEP.join(shared) if shared else EM_DASH
+    return _SEP.join(shared) if shared else viewmodel.EM_DASH
 
 
-def _price_age_text(minutes: int | None) -> str:
-    """Alter der Preisdaten in Minuten; ohne Cache-Eintrag ein Fehlwert (Festlegung B/J)."""
-    return EM_DASH if minutes is None else f"{minutes} min alt"
-
-
-def _candidate_lines(view: _View) -> list[str]:
+def _candidate_lines(candidate: viewmodel.CandidateView) -> list[str]:
     """Kopf, Inputs, Outcome-Tabelle, Kennzahlen und 3.5 eines Kandidaten (Festlegung A)."""
-    candidate = view.candidate
-    value = candidate.valuation
     lines = [
         f"{_INDENT}Collection: {candidate.collection}",
         f"{_INDENT}Ziel-Wear: {candidate.target_wear}",
@@ -589,113 +505,45 @@ def _candidate_lines(view: _View) -> list[str]:
         f"{_INDENT}Contract: {candidate.contract_type}",
     ]
     if candidate.paper_trading_only:
-        lines.append(f"{_INDENT}Hinweis: {PAPER_TRADING_NOTE}")
+        lines.append(f"{_INDENT}Hinweis: {viewmodel.PAPER_TRADING_NOTE}")
     lines.append(f"{_INDENT}Inputs:")
-    lines.extend(
-        _input_line(slot, entry, candidate)
-        for slot, entry in enumerate(candidate.inputs, start=1)
-    )
+    lines.extend(_input_line(entry, candidate) for entry in candidate.inputs)
     lines.append(f"{_INDENT}Outcomes:")
-    lines.extend(_outcome_line(outcome, value.c_total_cent) for outcome in candidate.outcomes)
+    lines.extend(_outcome_line(outcome) for outcome in candidate.outcomes)
     lines.extend(
         [
-            f"{_INDENT}C_in: {value.c_in_cent} ct",
-            f"{_INDENT}churn_cost: {value.churn_cost_cent} ct",
-            f"{_INDENT}C_total: {value.c_total_cent} ct",
-            f"{_INDENT}EV: {value.ev_cent} ct ({value.ev_exact})",
-            f"{_INDENT}ROI: {value.roi} ({_percent(value.roi)})",
-            f"{_INDENT}HitRate: {value.hitrate} ({_percent(value.hitrate)})",
-            f"{_INDENT}T_beschaffung: {candidate.t_days} Tage",
-            f"{_INDENT}max_repeats: {_dash(view.max_repeats)}",
-            f"{_INDENT}Preisdaten: {_price_age_text(view.price_age_min)}",
+            f"{_INDENT}C_in: {candidate.c_in_cent} ct",
+            f"{_INDENT}churn_cost: {candidate.churn_cost_cent} ct",
+            f"{_INDENT}C_total: {candidate.c_total_cent} ct",
+            f"{_INDENT}EV: {candidate.ev_cent} ct ({candidate.ev_exact_text})",
+            f"{_INDENT}ROI: {candidate.roi_exact_text} ({_percent(candidate.roi)})",
+            f"{_INDENT}HitRate: {candidate.hitrate_exact_text} ({_percent(candidate.hitrate)})",
+            f"{_INDENT}T_beschaffung: {candidate.t_days_text} Tage",
+            f"{_INDENT}max_repeats: {candidate.max_repeats_text}",
+            f"{_INDENT}Preisdaten: {candidate.price_age_text}",
             f"{_INDENT}Geteilte Listings: {_shared_text(candidate.shared_listing_ids)}",
         ]
     )
     return lines
 
 
-def _write_text(out: TextIO, scan: pipeline.ScanResult, views: Sequence[_View]) -> None:
+def _write_text(out: TextIO, view: viewmodel.ScanView) -> None:
     """Nutzerfluss Schritt 5 als Text, danach der Abschnitt aus 3.4 (Entscheidung 7)."""
-    lines = [f"Kandidaten: {len(views)}"]
-    for index, view in enumerate(views, start=1):
-        lines.append(f"Kandidat {index}:")
-        lines.extend(_candidate_lines(view))
+    lines = [f"Kandidaten: {view.count_text}"]
+    for candidate in view.candidates:
+        lines.append(f"Kandidat {candidate.index}:")
+        lines.extend(_candidate_lines(candidate))
     lines.append("Nicht gescannt (3.4):")
-    lines.extend(f"{_INDENT}{name}: {reason}" for name, reason in scan.build.skipped)
-    lines.append(f"Budget aufgebraucht: {_YES if scan.build.budget_exhausted else _NO}")
-    lines.append(f"Anfragen: {scan.build.requests_used}")
+    lines.extend(f"{_INDENT}{entry.market_hash_name}: {entry.reason}" for entry in view.skipped)
+    lines.append(f"Budget aufgebraucht: {view.budget_exhausted_text}")
+    lines.append(f"Anfragen: {view.requests_used_text}")
     out.write("\n".join(lines))
     out.write("\n")
 
 
-def _json_input(entry: search.CandidateInput) -> dict[str, Any]:
-    """Ein Input-Slot als JSON: Float bleibt Originaltext, Preis ist Cent (CLAUDE.md)."""
-    return {
-        "listing_id": entry.listing_id,
-        "marketplace": entry.marketplace,
-        "skin_id": entry.skin_id,
-        "float": entry.float_text,
-        "norm": entry.norm,
-        "price_cent": entry.price_cent,
-    }
-
-
-def _json_outcome(outcome: search.CandidateOutcome, c_total_cent: int) -> dict[str, Any]:
-    """Eine Outcome-Zeile als JSON; Brueche als "p/q" (CLAUDE.md)."""
-    return {
-        "skin_id": outcome.skin_id,
-        "out_float": outcome.out_float,
-        "wear": outcome.wear,
-        "prob": str(outcome.prob),
-        "sell_cent": outcome.sell_cent,
-        "discount": str(outcome.discount),
-        "effective_sell_cent": outcome.effective_sell_cent,
-        "profit_cent": outcome.effective_sell_cent - c_total_cent,
-    }
-
-
-def _json_candidate(view: _View) -> dict[str, Any]:
-    """Ein Kandidat als JSON: dieselben Daten wie die Textanzeige (Entscheidung 4/7)."""
-    candidate = view.candidate
-    value = candidate.valuation
-    return {
-        "collection": candidate.collection,
-        "target_wear": candidate.target_wear,
-        "target_skin_id": candidate.target_skin_id,
-        "way": candidate.way,
-        "status": candidate.status,
-        "contract_type": candidate.contract_type,
-        "paper_trading_only": candidate.paper_trading_only,
-        "inputs": [_json_input(entry) for entry in candidate.inputs],
-        "outcomes": [
-            _json_outcome(outcome, value.c_total_cent) for outcome in candidate.outcomes
-        ],
-        "float_budget_per_slot": candidate.float_budget_per_slot,
-        "c_in_cent": value.c_in_cent,
-        "churn_cost_cent": value.churn_cost_cent,
-        "c_total_cent": value.c_total_cent,
-        "ev_cent": value.ev_cent,
-        "ev_exact": str(value.ev_exact),
-        "roi": str(value.roi),
-        "hitrate": str(value.hitrate),
-        "t_days": str(candidate.t_days),
-        "max_repeats": None if view.max_repeats is None else str(view.max_repeats),
-        "price_age_min": view.price_age_min,
-        "shared_listing_ids": sorted(candidate.shared_listing_ids),
-    }
-
-
-def _write_json(out: TextIO, scan: pipeline.ScanResult, views: Sequence[_View]) -> None:
-    """Dieselben Daten als JSON; Geld bleibt `int`, Brueche werden Text (CLAUDE.md)."""
-    payload = {
-        "candidates": [_json_candidate(view) for view in views],
-        "skipped": [
-            {"market_hash_name": name, "reason": reason} for name, reason in scan.build.skipped
-        ],
-        "budget_exhausted": scan.build.budget_exhausted,
-        "requests_used": scan.build.requests_used,
-    }
-    json_lib.dump(payload, out, ensure_ascii=False)
+def _write_json(out: TextIO, view: viewmodel.ScanView) -> None:
+    """Dieselben Daten als JSON; das Dokument baut `viewmodel` (Schritt 14a, Festlegung H)."""
+    json_lib.dump(viewmodel.json_payload(view), out, ensure_ascii=False)
     out.write("\n")
 
 
@@ -724,17 +572,14 @@ def _scan(args: argparse.Namespace, *, out: TextIO, err: TextIO, now: datetime, 
             raise
         except ValueError as error:
             raise _UsageError(str(error)) from error
-        views = [
-            _view(candidate, scan.build.universe, conn, now, p)
-            for candidate in scan.result.candidates
-        ]
+        view = viewmodel.build(scan, request, now, conn)
         if args.as_json:
-            _write_json(out, scan, views)
+            _write_json(out, view)
         else:
-            _write_text(out, scan, views)
+            _write_text(out, view)
     finally:
         conn.close()
-    return EXIT_OK if views else EXIT_NO_CANDIDATE
+    return EXIT_OK if view.candidates else EXIT_NO_CANDIDATE
 
 
 def _nameid(args: argparse.Namespace, *, out: TextIO, now: datetime, deps: Deps) -> int:
