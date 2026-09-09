@@ -26,7 +26,7 @@ Commit existiert. Status: `[ ]` offen, `[x]` fertig.
 | 14a | `viewmodel.py` | Nutzerfluss 5 | Gemeinsames Anzeigemodell aus `cli.py` herausgezogen; `cli --json` baut darauf; Geld `int`, Brueche exakt; Gate: Werte des 13a-Szenarios ✓ | [x] |
 | 14b | `webapp.py` (Geruest) | Nutzerfluss 5, `design/` | Routing als reine Funktion (ohne Socket testbar), Auslieferung von `_ds/styles.css`, Bildschirm Uebersicht nach Entwurf ✓ | [x] |
 | 14c | `webapp.py` (Liste, Detail) | Nutzerfluss 5 | Kandidatenliste mit Sortierung; Detail mit Inputs, Outcome-Tabelle, Beschaffung, Rechenweg, Warnungen | [ ] |
-| 14d | `webapp.py` (Scan) | Nutzerfluss 1, 3.4 | Scan im Hintergrund mit Fortschritt (Anfragen je Scan, Budget, letzter Scan), Ergebnis persistiert; Oberflaeche blockiert nicht | [ ] |
+| 14d | `webapp.py` (Scan) | Nutzerfluss 1, 3.4 | Scan im Hintergrund mit Fortschritt (Anfragen je Scan **mit Nenner**, Kachel „Budget" nach Entwurf, letzter Scan), Ergebnis persistiert; Oberflaeche blockiert nicht. **Befund aus dem 14b-Augenschein:** das Alter des Scans steht nur in Minuten („3870 min") und ist ab einer Stunde unlesbar | [ ] |
 | 14e | `search.py`, `webapp.py` | 0.1, 3.3 | Verworfene Kandidaten mit Begruendung; StatTrak-Option und ROI_min als Eingabe; Collections aus dem Schema | [ ] |
 | 14f | `webapp.py` (Verlauf, Params) | 3.1, Anhang A/B | 30-Tage-Preisverlauf des Ziel-Outcomes; Params-Bildschirm schreibt `params.yaml` nur mit Pflicht-Begruendung und protokolliert Datum, alten und neuen Wert | [ ] |
 
