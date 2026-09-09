@@ -24,7 +24,7 @@ Commit existiert. Status: `[ ]` offen, `[x]` fertig.
 | 13b | CLI `scan` | Nutzerfluss 1, 5 | Argumente (C_max, HR_min, Collections, Optionen), Ausgabe je Kandidat, `nameid add/list`; End-to-End gegen Fixtures ✓ (Rarity-/StatTrak-Filter aus Nutzerfluss 1 fehlen noch in `SearchRequest`) | [x] |
 | 13c | `pipeline.py` (5er-Inputs) | 2.1, 3.3, v7.1 #23 | Covert-Skins als Input-Stufe fuer den Gold-Pfad: `_plan` holt Listings/Buy-Orders auch fuer `rarity_gold_input`, wenn `include_gold`; End-to-End-Gold-Kandidat gegen Fixtures ✓ (`--gold` liefert jetzt Kandidaten; A1 bleibt: nur Paper-Trading) | [x] |
 | 14a | `viewmodel.py` | Nutzerfluss 5 | Gemeinsames Anzeigemodell aus `cli.py` herausgezogen; `cli --json` baut darauf; Geld `int`, Brueche exakt; Gate: Werte des 13a-Szenarios ✓ | [x] |
-| 14b | `webapp.py` (Geruest) | Nutzerfluss 5, `design/` | Routing als reine Funktion (ohne Socket testbar), Auslieferung von `_ds/styles.css`, Bildschirm Uebersicht nach Entwurf | [ ] |
+| 14b | `webapp.py` (Geruest) | Nutzerfluss 5, `design/` | Routing als reine Funktion (ohne Socket testbar), Auslieferung von `_ds/styles.css`, Bildschirm Uebersicht nach Entwurf ✓ | [x] |
 | 14c | `webapp.py` (Liste, Detail) | Nutzerfluss 5 | Kandidatenliste mit Sortierung; Detail mit Inputs, Outcome-Tabelle, Beschaffung, Rechenweg, Warnungen | [ ] |
 | 14d | `webapp.py` (Scan) | Nutzerfluss 1, 3.4 | Scan im Hintergrund mit Fortschritt (Anfragen je Scan, Budget, letzter Scan), Ergebnis persistiert; Oberflaeche blockiert nicht | [ ] |
 | 14e | `search.py`, `webapp.py` | 0.1, 3.3 | Verworfene Kandidaten mit Begruendung; StatTrak-Option und ROI_min als Eingabe; Collections aus dem Schema | [ ] |
