@@ -144,10 +144,11 @@ Nichts davon wird hier gerechnet, geraten oder geprueft:
     schaetzen), die Weglassung bleibt also richtig. Eine URL gaebe es erst, wenn
     `search.SteamListing` bzw. `viewmodel.InputView` eine traegt; 14e fasst `search.py`
     ohnehin an. Bis dahin steht die Quelle als Text -> 14e.
-*   Eine Schwelle fuer "Preisdaten zu alt" - das Modell traegt nur `price_age_min`, keine
-    Schwelle; eine geratene Schwelle waere eine Aussage. Der Punkt hat keinen Schritt: er
-    braucht eine Schwelle in `params.yaml` und damit eine Plan-Entscheidung; der Teamleiter
-    hat sie dem Nutzer vorgelegt.
+*   Eine Schwelle fuer "Preisdaten zu alt" - erledigt seit v7.1 #24 und Schritt 14c3:
+    `params.yaml` traegt `price_age_notice_min` und `price_age_warn_min`, `viewmodel.build`
+    macht daraus `price_age_level`, und das Detail zeigt Hinweis bzw. Warnung. Geprueft wird
+    das in `tests/test_step14c3_price_age.py`; dieser Test kennt nur `price_age_text` und
+    sein Szenario hat keinen Cache-Eintrag, also auch keine Stufe.
 *   `resultCountText` mit "n verworfen" - verworfene Kandidaten sind 14e.
 
 Beruehrte Annahmen aus Anhang A: A1 (Paper-Trading-Warnung am 5er-Kandidaten). Sonst keine.
@@ -1203,10 +1204,12 @@ def test_step14c_detail_shows_the_age_of_the_price_data(state, view):
     """Nutzerfluss 5 nennt je Kandidat das "Alter der Preisdaten"; der Entwurf zeigt es in
     `head2`. Angezeigt wird `price_age_text` - der Wert, nicht seine Bewertung.
 
-    Das widerspricht Entscheidung 7 nicht: dort faellt nur die *Warnung* "Preisdaten zu alt"
-    weg, weil das Modell keine Schwelle traegt. Ohne Eintrag im `api_cache` traegt das Modell
-    `price_age_min is None`; dann steht dort der Geviertstrich des Modells und keine 0 - eine
-    0 waere die Aussage "eben erst geholt" (CLAUDE.md).
+    Das widerspricht Entscheidung 7 nicht: die *Warnung* zum Preisalter haengt seit v7.1 #24
+    (Schritt 14c3) an `price_age_level` und wird in `tests/test_step14c3_price_age.py`
+    geprueft. Hier gibt es keinen Eintrag im `api_cache`, das Modell traegt also
+    `price_age_min is None`, damit keine Stufe und keine Warnung; angezeigt wird der
+    Geviertstrich des Modells und keine 0 - eine 0 waere die Aussage "eben erst geholt"
+    (CLAUDE.md).
     """
     for candidate in view.candidates:
         document = _parse(_get(state, layout.detail_path(candidate.index)))

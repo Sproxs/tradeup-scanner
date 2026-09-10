@@ -24,7 +24,10 @@ Festlegung C (Teamleiter, 14b), soweit sie hier gilt
 
 Der aktive/inaktive Zustand eines Schalters steht als `data-active="true"|"false"` am Element
 (`TRUE`/`FALSE`). `tag_chip(label, None)` heisst: das Modell sagt nichts zu diesem Schalter -
-dann traegt das Element gar kein `data-active`, statt einen Zustand zu behaupten.
+dann traegt das Element gar kein `data-active`, statt einen Zustand zu behaupten. Seit 14c4
+steht neben dem Zustand auch die Farbe des Schalters an einer einzigen Stelle (`chip_attrs`):
+sichtbar ist der aktive daran, dass er mit dem Akzent gefuellt ist, nicht an einem zweiten
+Weisston.
 
 Festlegung G (Teamleiter, 14b)
 ==============================
@@ -40,7 +43,7 @@ Zahlen im Modul
 
 Keine. Die Laengen- und Abstandsangaben der Inline-Stile sind der Text des Entwurfs
 (`design/Tradeup Scanner.dc.html`), keine Rechenwerte; wo sie bewusst davon abweichen, steht
-die Abweichung am jeweiligen Wert (siehe `STYLE_BIG`).
+die Abweichung am jeweiligen Wert (siehe `STYLE_BIG` und `STYLE_WARNING`).
 
 Beruehrte Annahmen aus Anhang A: keine.
 """
@@ -62,8 +65,18 @@ FALSE = "false"
 """Wert von `data-active` fuer einen inaktiven Schalter (Festlegung C).
 
 `TRUE` und `FALSE` sind ein Paar und stehen darum beide oeffentlich, auch wenn `FALSE` heute
-nur `tag_chip` benutzt: ein privates Gegenstueck zu einem oeffentlichen Wert waere eine Falle.
+nur `chip_attrs` benutzt: ein privates Gegenstueck zu einem oeffentlichen Wert waere eine
+Falle.
 """
+
+CLASS_CHIP = "tag"
+"""Die Grundform eines Schalters (`.tag` des Design-Systems): Form, Groesse, Laufweite.
+
+Der aktive Schalter traegt seine Farbe inline (`STYLE_ACTIVE`) und darum keine Tonwertklasse.
+"""
+
+CLASS_CHIP_OFF = f"{CLASS_CHIP} tag-neutral"
+"""Ein inaktiver Schalter: der neutrale Tonwert des Design-Systems (`.tag-neutral`)."""
 
 STYLE_MAIN = (
     "max-width:1240px;margin:0 auto;padding:var(--space-6);"
@@ -97,7 +110,30 @@ STYLE_LINE = (
     "display:flex;flex-wrap:wrap;gap:var(--space-3);justify-content:space-between;"
     "align-items:baseline;padding:var(--space-2) 0;border-bottom:1px solid var(--color-divider)"
 )
-"""Eine Zeile "Ausdruck - Wert" (Entwurf: `detail.math`, `detail.warnings`)."""
+"""Eine Zeile "Ausdruck - Wert": Bezeichnung links, Wert rechts (Entwurf: `detail.math`)."""
+
+STYLE_WARNING = (
+    "display:grid;grid-template-columns:22px minmax(0,1fr);gap:var(--space-2);"
+    "padding:var(--space-2) 0;border-bottom:1px solid var(--color-divider)"
+)
+"""Eine Warnungszeile: das Ausrufezeichen in einer festen Spalte, der Text daneben.
+
+Der Entwurf (`isDetail`, Block `detail.warnings`) hat dort ein Raster und nicht die Zeile
+"Ausdruck - Wert": mit `STYLE_LINE` stuende das Ausrufezeichen links und der Text am rechten
+Rand (14c4, P2). Die Spaltenbreite ist der Text des Entwurfs; statt seines `gap:8px` steht
+hier das Token `var(--space-2)` des Design-Systems, das 8px ist - wie an den uebrigen
+Abstaenden dieses Moduls.
+"""
+
+STYLE_ACTIVE = "background:var(--color-accent);color:var(--color-bg)"
+"""Die Fuellung eines aktiven Schalters (Entwurf: `chip(on)` - `background: accent`).
+
+Der Entwurf schreibt die Schrift darauf als `#fff`; hier steht `var(--color-bg)` wie im
+Design-System an derselben Stelle (`.btn-primary`, `.seg-opt`) und wie in `STYLE_HERO`.
+Die Tonwertklassen `.tag-accent` und `.tag-neutral` reichen dafuer nicht: beide sind helle
+Toene (`--color-accent-100`, `--color-neutral-100`) und auf dem Kartengrund nicht zu
+unterscheiden - der aktive Schalter war damit unsichtbar (14c4, P1).
+"""
 
 STYLE_PANEL = "flex:1 1 420px;min-width:0"
 """Ein Bereich des Details; der Entwurf setzt §1 bis §4 nebeneinander um."""
@@ -151,11 +187,27 @@ def muted(value: str) -> str:
     return text("div", value, (("class", "text-muted"),))
 
 
+def chip_attrs(active: bool | None) -> tuple[tuple[str, str | None], ...]:
+    """Klasse, Fuellung und Zustand eines Schalters - die eine Stelle, die sein Aussehen kennt.
+
+    Der aktive Schalter traegt den Akzent selbst (`STYLE_ACTIVE`), der inaktive den neutralen
+    Tonwert des Design-Systems. `active is None` heisst: das Modell sagt nichts zu diesem
+    Schalter - dann fehlt `data-active` (Festlegung C), und aussehen darf er nicht wie ein
+    aktiver.
+
+    Die Liste der Kandidaten braucht dieselben Angaben an einem `<a>` statt an einem `<span>`
+    (`web/candidates.py`); darum stehen sie hier als Attribute und nicht nur in `tag_chip`.
+    """
+    return (
+        ("class", CLASS_CHIP if active else CLASS_CHIP_OFF),
+        ("style", STYLE_ACTIVE if active else None),
+        ("data-active", None if active is None else (TRUE if active else FALSE)),
+    )
+
+
 def tag_chip(label: str, active: bool | None) -> str:
     """Ein Schalter der Seitenleiste; `active is None` heisst: das Modell sagt nichts dazu."""
-    style = "tag tag-accent" if active else "tag tag-neutral"
-    state = None if active is None else (TRUE if active else FALSE)
-    return text("span", label, (("class", style), ("data-active", state)))
+    return text("span", label, chip_attrs(active))
 
 
 def pair(label: str, value: str) -> str:

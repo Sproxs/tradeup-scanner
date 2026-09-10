@@ -53,7 +53,7 @@ Signaturen
     build(scan, request, now, conn) -> ScanView
     json_payload(view) -> dict: das Dokument von `cli --json` (Entscheidung 4)
     euro(cent) -> str; signed_euro(cent) -> str; percent(value) -> str
-    fraction_text(value) -> str; dash(value) -> str
+    fraction_text(value) -> str; dash(value) -> str; age_text(minutes) -> str
     ScanView, CandidateView, InputView, OutcomeView, SkippedView (frozen dataclasses)
     EM_DASH, FLOAT_UNKNOWN, PAPER_TRADING_NOTE: str
     PRICE_AGE_NOTICE, PRICE_AGE_WARN: str - die zwei Stufen des Preisalters (N2)
@@ -133,6 +133,14 @@ I.  Namen: `market_hash_name` je Outcome und `target_market_hash_name` je Kandid
     aus `universe.skins` bzw. `pipeline.gold_market_hash_name`. Ohne Stammdaten bleibt der
     Name `None` und der Text ein Geviertstrich, nie ein geratener Name. Dasselbe gilt fuer
     `skin_name` eines Inputs.
+J.  (14c4) `age_text(minutes)` schreibt ein Alter in ganzen Minuten lesbar: exakte Zerlegung
+    in Tage, Stunden und Minuten, gezeigt von der groessten vorkommenden Einheit bis zur
+    kleinsten, die nicht 0 ist, Einheiten dazwischen bleiben stehen ("45 min", "1 h 30 min",
+    "1 d 0 h 5 min", "2 d 16 h 30 min"). So wird nicht gerundet und der Text laesst sich
+    zurueckrechnen; ein negatives Alter behaelt sein Vorzeichen. Er ist oeffentlich, weil
+    `web/overview.py` dasselbe Alter fuer den Scan zeigt - zwei Schreibweisen auf einer
+    Seite waeren schlimmer als eine unlesbare. Das Wort "alt" gehoert dem Aufrufer und
+    steht nur an `price_age_text`.
 
 Zahlen im Modul
 ===============
@@ -143,6 +151,11 @@ Schwellen `price_age_notice_min`, `price_age_warn_min`); im Code stehen nur die 
 Formatkonstanten der Anzeige: `_BASE` (Dezimalbasis), `_CENT_DECIMALS` (ein Euro hat
 zwei Nachkommastellen) und `_PERCENT_DECIMALS` (Prozent mit zwei Nachkommastellen,
 Entscheidung 2). Beides sind Anzeigeformate, keine Stellschrauben der Rechnung.
+
+Dazu seit 14c4 die Einteilung der Uhr als `timedelta`: `_MINUTE`, `_HOUR` und `_DAY`
+(Festlegung J). Die 60 und die 24 darin sind Einheiten und keine Stellschrauben - sie stehen
+darum nicht in `params.yaml`, so wenig wie die eine Minute, in der das Alter schon bisher
+gemessen wird.
 
 Beruehrte Annahmen aus Anhang A: A1 (Paper-Trading-Hinweis am 5er-Kandidaten). Sonst keine.
 """
@@ -229,8 +242,27 @@ _YES = "ja"
 _NO = "nein"
 """Anzeige von `budget_exhausted = False` (3.4)."""
 
-_AGE_SUFFIX = "min alt"
-"""Alter der Preisdaten in ganzen Minuten (Nutzerfluss 5)."""
+_AGE_NOTE = "alt"
+"""Das Wort hinter dem Alter der Preisdaten (Nutzerfluss 5): "12 min alt".
+
+Es ist die Aussage des Aufrufers und nicht Teil des Zahlenformats - der Scan sagt "3 min",
+die Preisdaten sagen "3 min alt" (Festlegung J).
+"""
+
+_MINUTE = timedelta(minutes=1)
+"""Die Einheit des Alters: ganze Minuten (Nutzerfluss 5, v7.1 #21)."""
+
+_HOUR = timedelta(hours=1)
+"""Die naechstgroebere Einheit der Uhr (Festlegung J); keine Stellschraube der Rechnung."""
+
+_DAY = timedelta(days=1)
+"""Die groebste Einheit des Alterstextes (Festlegung J); keine Stellschraube der Rechnung."""
+
+_AGE_UNITS = ((_DAY, "d"), (_HOUR, "h"), (_MINUTE, "min"))
+"""Die Einheiten des Alterstextes, von der groebsten zur feinsten (Festlegung J)."""
+
+_AGE_SEPARATOR = " "
+"""Trennung der Einheiten im Alterstext: "2 d 16 h 30 min"."""
 
 _COLLECTION_SUFFIX = "Collections"
 """Statuszeile des Entwurfs: "<n> Collections" (Nachtrag N1)."""
@@ -304,14 +336,36 @@ def dash(value: Any) -> str:
     return EM_DASH if value is None else str(value)
 
 
+def age_text(minutes: int) -> str:
+    """Ein Alter in ganzen Minuten als Text: "45 min", "1 h 30 min", "2 d 16 h 30 min" (J).
+
+    Zerlegt wird exakt in Tage, Stunden und Minuten; gezeigt wird von der groessten
+    vorkommenden Einheit bis zur kleinsten, die nicht 0 ist, und die Einheiten dazwischen
+    bleiben stehen ("1 d 0 h 5 min"). Damit wird nirgends gerundet und der Text laesst sich
+    Minute fuer Minute zurueckrechnen. Ein negatives Alter - die Uhr laeuft hinter dem
+    Zeitpunkt - traegt das Vorzeichen vorn und wird nie auf 0 geschoben (Festlegung D aus
+    14b): eine auf 0 geschobene Anzeige versteckte eine kaputte Uhr.
+    """
+    rest = _MINUTE * abs(minutes)
+    counted: list[tuple[int, str]] = []
+    for unit, unit_name in _AGE_UNITS:
+        count = rest // unit
+        rest -= unit * count
+        counted.append((count, unit_name))
+    shown = [index for index, (count, _name) in enumerate(counted) if count]
+    part = counted[shown[0] : shown[-1] + 1] if shown else counted[len(counted) - 1 :]
+    body = _AGE_SEPARATOR.join(f"{count}{_AGE_SEPARATOR}{name}" for count, name in part)
+    return f"{_MINUS}{body}" if minutes < 0 else body
+
+
 def _float_text(value: float | None) -> str | None:
     """Engine-Float als verlustfreier Text; ohne Wert bleibt es `None` (Entscheidung 3)."""
     return None if value is None else str(value)
 
 
 def _price_age_text(minutes: int | None) -> str:
-    """Alter der Preisdaten in ganzen Minuten; ohne Cache-Eintrag ein Fehlwert."""
-    return EM_DASH if minutes is None else f"{minutes} {_AGE_SUFFIX}"
+    """Alter der Preisdaten mit dem Wort des Aufrufers; ohne Cache-Eintrag ein Fehlwert."""
+    return EM_DASH if minutes is None else f"{age_text(minutes)}{_AGE_SEPARATOR}{_AGE_NOTE}"
 
 
 def _shared_text(listing_ids: Sequence[str]) -> str:
@@ -508,7 +562,7 @@ def _price_age_min(
     if cached is None:
         return None
     fetched_at, _body = cached
-    return (now - datetime.fromisoformat(fetched_at)) // timedelta(minutes=1)
+    return (now - datetime.fromisoformat(fetched_at)) // _MINUTE
 
 
 def _price_age_level(minutes: int | None, p: dict[str, Any]) -> str | None:

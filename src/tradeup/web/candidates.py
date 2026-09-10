@@ -80,13 +80,12 @@ from __future__ import annotations
 
 from tradeup import viewmodel
 from tradeup.web.html import (
-    FALSE,
     STYLE_HEAD,
     STYLE_LINK_ROW,
     STYLE_NUMBER,
     STYLE_TAGS,
     STYLE_TITLE,
-    TRUE,
+    chip_attrs,
     element,
     kicker,
     metric,
@@ -151,19 +150,16 @@ def in_order(
 # --- Kopf mit den drei Schaltern (Entscheidung 8) -----------------------------------------------
 
 def _sort_links(active: str) -> str:
-    """Die drei Sortierungen als Links; der aktive traegt `data-active="true"`."""
+    """Die drei Sortierungen als Links; der aktive traegt `data-active="true"` und den Akzent.
+
+    Wie ein Schalter aussieht, steht in `web/html.py` (`chip_attrs`): die Sortierschalter der
+    Liste und die Schalter der Seitenleiste sind dasselbe Bedienelement und sollen nicht an
+    zwei Stellen gefaerbt werden (14c4, P1).
+    """
     return element(
         "div",
         "".join(
-            text(
-                "a",
-                label,
-                (
-                    ("href", sort_path(key)),
-                    ("class", "tag tag-accent" if key == active else "tag tag-neutral"),
-                    ("data-active", TRUE if key == active else FALSE),
-                ),
-            )
+            text("a", label, (("href", sort_path(key)), *chip_attrs(key == active)))
             for key, label in SORT_OPTIONS
         ),
         (("style", STYLE_TAGS),),

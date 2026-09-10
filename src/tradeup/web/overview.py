@@ -53,8 +53,10 @@ C.  Die Auswahlliste der Wear-Stufen kommt aus `wear.ORDER` (das seinerseits `pa
     Collections des Universums sind kein Schalter - das Modell kennt keine Auswahl, nur die
     gescannte Menge (3.4); sie stehen darum ohne `data-active`. Wie ein Zustand am Element
     steht, sagt `web/html.py` (`tag_chip`).
-D.  (korrigiert vom Teamleiter; zugleich Korrektur K2) "Letzter Scan" zeigt das Alter des
-    Scans in ganzen Minuten, wie im Entwurf ("3 min"), mit dem genauen Zeitpunkt
+D.  (korrigiert vom Teamleiter; zugleich Korrektur K2; Schreibweise seit 14c4 aus
+    `viewmodel.age_text`) "Letzter Scan" zeigt das Alter des Scans in ganzen Minuten -
+    unter einer Stunde wie im Entwurf ("3 min"), darueber lesbar zerlegt
+    ("2 d 16 h 30 min") -, mit dem genauen Zeitpunkt
     (`generated_at.isoformat(timespec="minutes")`) als `title`. Das Alter haengt vom Zeitpunkt
     des Aufrufs ab, nicht vom Scan: es gehoert damit in die Weboberflaeche und nicht ins
     Modell. Die Uhr wird hereingereicht (`webapp.AppState.now`, Vorbelegung
@@ -101,7 +103,8 @@ Zahlen im Modul
 ===============
 
 Ausser der strukturellen 1 in `timedelta(minutes=1)` (eine Minute als Einheit des Alters, wie
-in `viewmodel`) steht im Modul keine Zahl.
+in `viewmodel`) steht im Modul keine Zahl. Die Schreibweise des Alters liegt seit 14c4 in
+`viewmodel.age_text`; hier bleibt allein die Umrechnung der Zeitspanne in Minuten.
 
 Beruehrte Annahmen aus Anhang A: keine.
 """
@@ -138,9 +141,6 @@ from tradeup.web.layout import EMPTY_NOTE, OVERVIEW_PATH, detail_path, note_page
 _MINUTE = timedelta(minutes=1)
 """Einheit des Scan-Alters (Festlegung D); dieselbe Einheit wie im Alter der Preisdaten."""
 
-_AGE_SUFFIX = "min"
-"""Der Entwurf schreibt das Alter des Scans als "3 min" (Festlegung D)."""
-
 
 def _params_wears() -> tuple[str, ...]:
     """Die Wear-Stufen der Auswahlliste (Festlegung C); `wear.ORDER` liest `params.yaml`."""
@@ -150,8 +150,13 @@ def _params_wears() -> tuple[str, ...]:
 # --- Statuszeile (Entwurf: `statusCells`, Festlegung D) -----------------------------------------
 
 def _scan_age_text(view: viewmodel.ScanView, now: datetime) -> str:
-    """Alter des Scans in ganzen Minuten zum Zeitpunkt des Aufrufs (Festlegung D)."""
-    return f"{(now - view.generated_at) // _MINUTE} {_AGE_SUFFIX}"
+    """Alter des Scans in ganzen Minuten zum Zeitpunkt des Aufrufs (Festlegung D).
+
+    Geschrieben wird es von `viewmodel.age_text`: dasselbe Format wie am Alter der
+    Preisdaten, damit auf einer Seite nicht zwei Schreibweisen desselben Wertes stehen
+    (14c4). Hier bleibt nur die Umrechnung der Zeitspanne in Minuten.
+    """
+    return viewmodel.age_text((now - view.generated_at) // _MINUTE)
 
 
 def _status_row(view: viewmodel.ScanView, now: datetime) -> str:

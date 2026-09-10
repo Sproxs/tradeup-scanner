@@ -113,8 +113,10 @@ Zwei, und beide sind keine Stellschraube:
 *   `outcome.sell_cent == 0` in `_warnings` - die 0 ist das Sentinel aus 3.1 ("fehlender
     Preis -> `sell = 0`"), gegen das hier verglichen wird, kein Betrag.
 
-Die Stufe des Preisalters bringt keine dritte: verglichen wird `candidate.price_age_level`
-gegen die Konstanten des Modells, nie ein Alter gegen eine Schwelle (v7.1 #24).
+Die Stufe des Preisalters bringt keine dritte: sie kommt fertig aus dem Modell
+(`candidate.price_age_level`), das Modul prueft nur, ob sie da ist, und schlaegt den Wortlaut
+dazu in `_PRICE_AGE_MESSAGES` nach. Ein Alter wird hier nie gegen eine Schwelle gehalten
+(v7.1 #24).
 
 Beruehrte Annahmen aus Anhang A: A1 (Paper-Trading-Warnung am 5er-Kandidaten).
 """
@@ -131,6 +133,7 @@ from tradeup.web.html import (
     STYLE_RIGHT,
     STYLE_ROW,
     STYLE_TAGS,
+    STYLE_WARNING,
     element,
     kicker,
     metric,
@@ -351,14 +354,19 @@ def _warnings(
 
 
 def _warning_section(warnings: tuple[tuple[str, str], ...]) -> str:
-    """Der Bereich "Warnungen"; ohne Merkmal gibt es ihn nicht (Entscheidung 7)."""
+    """Der Bereich "Warnungen"; ohne Merkmal gibt es ihn nicht (Entscheidung 7).
+
+    Die Zeile ist das Raster des Entwurfs (`STYLE_WARNING`): Ausrufezeichen in fester Spalte,
+    Text daneben. `STYLE_LINE` waere hier falsch - er stellt "Bezeichnung links, Wert rechts"
+    und schoebe den Warnungstext an den rechten Rand (14c4, P2).
+    """
     if not warnings:
         return ""
     lines = "".join(
         element(
             "div",
             text("span", "!") + text("span", message),
-            (("data-warning", kind), ("style", STYLE_LINE)),
+            (("data-warning", kind), ("style", STYLE_WARNING)),
         )
         for kind, message in warnings
     )

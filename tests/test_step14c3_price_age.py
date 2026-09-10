@@ -551,7 +551,7 @@ def test_step14c3_a_negative_age_has_no_level_and_is_shown_as_it_is():
     candidate = _first(-NOTICE_MIN)
     assert candidate.price_age_min == -NOTICE_MIN
     assert candidate.price_age_level is None
-    assert str(-NOTICE_MIN) in candidate.price_age_text
+    assert candidate.price_age_text == f"-{viewmodel.age_text(NOTICE_MIN)} alt"
 
 
 # --- Die Stufe aendert die Rechnung nicht (E6) -------------------------------------------------
