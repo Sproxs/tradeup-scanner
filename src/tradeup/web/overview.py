@@ -1,7 +1,7 @@
-"""Schritt 14c1 - `web/overview.py`: Bildschirm 1 "Uebersicht" (aus `webapp.py` herausgeloest).
+"""Schritt 14c1/14c2 - `web/overview.py`: Bildschirm 1 "Uebersicht" (aus `webapp.py` herausgeloest).
 
 Spezifikation: docs/PLAN.md "Nutzerfluss" Schritte 1 und 5, 3.4, Anhang C (Bankroll-Warnung),
-`docs/TASKS.md` Zeilen 14b und 14c1 und der Entwurf `design/Tradeup Scanner.dc.html`
+`docs/TASKS.md` Zeilen 14b, 14c1 und 14c2 und der Entwurf `design/Tradeup Scanner.dc.html`
 (Bildschirm 1, "Uebersicht") mit `design/README.md`.
 
 Plan-Wortlaut, der hier umgesetzt wird
@@ -35,7 +35,8 @@ Entscheidungen des Teamleiters, die hier gelten (14b)
     Universum), "§1 - Bester Kandidat", "§2 - Kandidaten" als Tabelle, "§4 - Nicht gescannt
     (3.4)" und die Seitenleiste "Auftrag"/"Filter". Die Seitenleiste ist ein Formular, das
     noch nichts abschickt; der Knopf ist abgeschaltet.
-6.  Nicht in 14b: "§3" (14e), Kandidatenliste und Detail (14c2), Scan-Ausloesung und
+6.  Nicht in 14b: "§3" (14e), Kandidatenliste und Detail (`web/candidates.py`,
+    `web/detail.py`, 14c2), Scan-Ausloesung und
     Fortschritt (14d), Preisverlauf und Params-Bildschirm (14f). Keine Platzhalter fuer
     Dinge, deren Form noch nicht feststeht.
 7.  Die Bankroll-Warnung (Anhang C) wird angezeigt, wenn das Modell sie traegt. Die Schwelle
@@ -72,6 +73,13 @@ F.  Ohne Scan (`view is None`) erscheint `EMPTY_NOTE` und weder Statuszeile noch
     den Hinweis statt eines besten Kandidaten.
 G.  Das Markup folgt dem Entwurf in Ueberschriften, Reihenfolge und Spalten; die Klassen,
     Farbtoken und Inline-Stile stehen in `web/html.py`.
+H.  (14c2, Entscheidung 9) Die Zeilen von "§2 - Kandidaten" verlinken auf das Detail; der
+    Link sitzt am Namen des Ziel-Outcomes und nicht um die Zeile, weil ein `<a>` keine `<tr>`
+    umschliessen darf. Sortiert wird hier weiterhin nicht: die Reihenfolge kommt aus dem
+    Modell (EV absteigend), und `?sort=...` bleibt auf diesem Bildschirm ohne Wirkung
+    (Entscheidung B4 des Teamleiters, zugesichert von
+    `test_step14b_query_is_accepted_but_unused_in_this_step`). Die Liste (`web/candidates.py`)
+    weist einen unbekannten Parameter dagegen mit 400 ab - der Unterschied ist gewollt.
 
 Was der Entwurf verlangt und das Modell (`viewmodel.ScanView`) heute nicht liefert
 =================================================================================
@@ -87,7 +95,6 @@ Geviertstrich, sonst fehlt das Bedienelement:
     sie zusammen mit dem Nenner des Anfragebudgets -> 14d.
 *   `collectionOptions` mit Klartextnamen ("The Dust 2 Collection"); angezeigt wird die Id,
     kein geratener Name -> 14e.
-*   `sortOptions` (EV/ROI/Kosten) -> 14c2.
 *   `rejected`/"§3 - Von Filter 4 verworfen" -> 14e.
 
 Zahlen im Modul
@@ -111,7 +118,6 @@ from tradeup.web.html import (
     STYLE_COLUMNS,
     STYLE_HEAD,
     STYLE_HERO,
-    STYLE_MAIN,
     STYLE_NARROW,
     STYLE_RIGHT,
     STYLE_ROW,
@@ -127,13 +133,7 @@ from tradeup.web.html import (
     tag_chip,
     text,
 )
-from tradeup.web.layout import document, header
-
-EMPTY_NOTE = (
-    "Noch kein Kandidat. Die Uebersicht zeigt nur, was ein Scan geliefert hat - "
-    "geschaetzt wird nichts."
-)
-"""Festlegung F: der leere Zustand sagt, dass er leer ist; er ist kein Fehler."""
+from tradeup.web.layout import EMPTY_NOTE, OVERVIEW_PATH, detail_path, note_page, page
 
 _MINUTE = timedelta(minutes=1)
 """Einheit des Scan-Alters (Festlegung D); dieselbe Einheit wie im Alter der Preisdaten."""
@@ -235,8 +235,15 @@ def _best_section(view: viewmodel.ScanView) -> str:
 # --- §2 Kandidaten (Entwurf: Tabelle) -----------------------------------------------------------
 
 def _candidate_row(candidate: viewmodel.CandidateView) -> str:
-    """Eine Zeile der Tabelle: Nr, Ziel-Outcome, ROI, HitRate, Kosten C."""
-    target = text("div", candidate.target_market_hash_name_text) + muted(
+    """Eine Zeile der Tabelle: Nr, Ziel-Outcome, ROI, HitRate, Kosten C.
+
+    Der Name des Ziel-Outcomes ist zugleich der Link auf das Detail (Entscheidung 9 zu 14c2,
+    Festlegung D): in einer Tabelle darf ein `<a>` keine `<tr>` umschliessen, der Link steht
+    darum *in* der Zeile und nicht um sie herum.
+    """
+    target = text(
+        "a", candidate.target_market_hash_name_text, (("href", detail_path(candidate.index)),)
+    ) + muted(
         f"{candidate.collection} · Weg {candidate.way} · {candidate.status}"
         f" · EV {candidate.ev_text}"
     )
@@ -343,12 +350,7 @@ def overview(view: viewmodel.ScanView | None, now: Callable[[], datetime]) -> st
     dann wird die Uhr auch nicht gelesen (Festlegung D).
     """
     if view is None:
-        body = element(
-            "main",
-            element("section", text("p", EMPTY_NOTE), (("class", "card elev-sm"),)),
-            (("style", STYLE_MAIN),),
-        )
-        return document(header() + body)
+        return note_page(OVERVIEW_PATH, EMPTY_NOTE)
     columns = element(
         "div",
         element(
@@ -359,7 +361,4 @@ def overview(view: viewmodel.ScanView | None, now: Callable[[], datetime]) -> st
         + _sidebar(view),
         (("style", STYLE_COLUMNS),),
     )
-    body = element(
-        "main", _status_row(view, now()) + columns, (("style", STYLE_MAIN),)
-    )
-    return document(header() + body)
+    return page(OVERVIEW_PATH, _status_row(view, now()) + columns)

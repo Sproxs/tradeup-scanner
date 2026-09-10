@@ -562,31 +562,11 @@ def test_step14b_page_is_well_formed_and_self_contained(state):
     assert all("fonts.googleapis.com" in url or "fonts.gstatic.com" in url for url in external)
 
 
-def test_step14b_header_carries_brand_and_the_three_tabs(state):
-    """Entwurf: Marke, "Plan v7.1" und die Reiter Uebersicht, Kandidaten, Params.
-
-    Korrektur des Teamleiters: ein Reiter, der 404 liefert, ist ein Fehler. In 14b ist allein
-    "Uebersicht" verlinkt; "Kandidaten" (14c) und "Params" (14f) stehen ohne `href` und als
-    inaktiv gekennzeichnet.
-    """
-    response = webapp.route("/", {}, state)
-    document = _parse(response)
-    text = _body(response)
-    assert "CS2 Trade-up Scanner" in text
-    assert "Plan v7.1" in text
-    navs = document.by_tag("nav")
-    assert len(navs) == 1
-    tabs = [(tab.text, tab.get("href"), tab.get("aria-disabled")) for tab in navs[0].children]
-    assert [label for label, _href, _disabled in tabs] == ["Übersicht", "Kandidaten", "Params"]
-    linked = [(label, href) for label, href, _disabled in tabs if href is not None]
-    assert linked == [("Übersicht", webapp.OVERVIEW_PATH)]
-    for label, href, disabled in tabs:
-        if label == "Übersicht":
-            continue
-        assert href is None, label
-        assert disabled == "true", label
-    for link in document.by_tag("a"):
-        assert link.get("href") in (webapp.OVERVIEW_PATH, webapp.STYLESHEET_PATH)
+# `test_step14b_header_carries_brand_and_the_three_tabs` zog mit Schritt 14c2 nach
+# `tests/test_step14c_webapp.py` um (dort `test_step14c_header_carries_brand_and_the_three_tabs`):
+# seit Entscheidung 9 des Teamleiters ist "Kandidaten" ein Link, und die Zusicherung "kein
+# `href`, der ins Leere fuehrt" gilt jetzt fuer alle drei Bildschirme zugleich. Sie ist umgezogen
+# und erweitert, nicht entfallen.
 
 
 def test_step14b_status_row_shows_requests_budget_last_scan_and_universe(state, view):

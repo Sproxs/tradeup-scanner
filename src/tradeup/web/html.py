@@ -79,7 +79,7 @@ STYLE_HEAD = (
     "justify-content:space-between;align-items:baseline"
 )
 STYLE_TAGS = "display:flex;flex-wrap:wrap;gap:var(--space-2)"
-_STYLE_ENTRY = "padding:var(--space-2) 0;border-bottom:1px solid var(--color-divider)"
+STYLE_ENTRY = "padding:var(--space-2) 0;border-bottom:1px solid var(--color-divider)"
 STYLE_NAV = "display:flex;flex-wrap:wrap;gap:var(--space-3);align-items:baseline"
 STYLE_HERO = "background:var(--color-accent);color:var(--color-bg);padding:var(--space-4)"
 STYLE_BIG = (
@@ -93,6 +93,26 @@ Token `var(--font-heading)` des Design-Systems, damit die Zahl dieselbe Schrift 
 Ueberschriften (`design/_ds/styles.css`, `h1, h2, h3, h4`).
 """
 STYLE_RIGHT = "text-align:right"
+STYLE_LINE = (
+    "display:flex;flex-wrap:wrap;gap:var(--space-3);justify-content:space-between;"
+    "align-items:baseline;padding:var(--space-2) 0;border-bottom:1px solid var(--color-divider)"
+)
+"""Eine Zeile "Ausdruck - Wert" (Entwurf: `detail.math`, `detail.warnings`)."""
+
+STYLE_PANEL = "flex:1 1 420px;min-width:0"
+"""Ein Bereich des Details; der Entwurf setzt §1 bis §4 nebeneinander um."""
+
+STYLE_LINK_ROW = (
+    "display:flex;flex-wrap:wrap;align-items:stretch;"
+    "border-bottom:1px solid var(--color-divider);color:inherit;text-decoration:none"
+)
+"""Eine Zeile der Kandidatenliste; sie ist als Ganzes ein Link (Entwurf: `row.open`)."""
+
+STYLE_NUMBER = "flex:0 0 68px;padding:var(--space-3) 0 var(--space-3) var(--space-4)"
+"""Die Nummernspalte der Kandidatenliste (Entwurf: `row.index`)."""
+
+STYLE_TITLE = "flex:3 1 240px;min-width:0;padding:var(--space-3)"
+"""Die Spalte mit Ziel-Outcome und Collection (Entwurf: `row.target`)."""
 
 
 # --- Elemente: jeder Modellwert geht durch `html.escape` (Entscheidung 2) -----------------------
@@ -157,15 +177,21 @@ def status_cell(label: str, value: str, title: str | None = None) -> str:
     )
 
 
-def metric(label: str, value: str, note: str) -> str:
-    """Eine Kennzahl-Kachel des besten Kandidaten (Entwurf: `top.cells`)."""
+def metric(label: str, value: str, note: str | None = None) -> str:
+    """Eine Kennzahl-Kachel (Entwurf: `top.cells`, `detail.metrics`, `detail.procurement`).
+
+    Ohne Nebenzeile bleibt die graue Zeile ganz weg: ein leeres Element waere ein Wert, den
+    das Modell nicht traegt (14c2, §3 zeigt nur Bezeichnung und Wert).
+    """
     return element(
         "div",
-        kicker(label) + text("div", value, (("class", "card-title"),)) + muted(note),
+        kicker(label)
+        + text("div", value, (("class", "card-title"),))
+        + ("" if note is None else muted(note)),
         (("style", _STYLE_CELL),),
     )
 
 
 def entry(name: str, reason: str) -> str:
     """Eine Zeile aus "§4 - Nicht gescannt" (Entwurf: `skipped`)."""
-    return element("div", text("div", name) + muted(reason), (("style", _STYLE_ENTRY),))
+    return element("div", text("div", name) + muted(reason), (("style", STYLE_ENTRY),))
