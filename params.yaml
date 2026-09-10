@@ -86,6 +86,13 @@ target_wears: [FN, MW]
 steam_appid: 730
 steam_currency_id: 3
 pricehistory_window_days: 30
+
+# Alter der Preisdaten (v7.1 #24): das Alter des pricehistory-Eintrags im api_cache
+# fuer das Ziel-Outcome. Zwei Stufen, beide abgeleitet, keine frei gewaehlt.
+# Die Stufe aendert nur die Anzeige, nie sell(o) oder den EV.
+price_age_notice_min: 1440    # = price_cache_ttl_min.pricehistory: waere jetzt neu geholt
+price_age_warn_min: 10080     # = 7 d, Handelssperre (b2_trade_protection_days, t_days_default.hold)
+
 steam_country: DE             # Query-Parameter itemordershistogram, Konfiguration, keine Mechanik
 steam_language: german        # Query-Parameter itemordershistogram, Konfiguration, keine Mechanik
 
