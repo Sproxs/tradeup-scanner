@@ -159,6 +159,34 @@ Die Textausgabe bleibt hier und formatiert weiter selbst: sie ist das englische 
 Kommandozeile ("13.67 %"), das Modell das deutsche der Weboberflaeche ("13,67 %") - zwei
 Zielformate, zwei Formatierer (14a Festlegung G).
 
+Stufe des Preisalters (seit Schritt 14c5)
+=========================================
+
+Das Alter der Preisdaten (Entscheidung 9, Festlegung J) wird nicht nur genannt, sondern
+bewertet (v7.1 #24). Traegt der Kandidat eine Stufe, folgt unmittelbar hinter
+`Preisdaten: <Alter>` die Zeile `Preisalter: <Satz>` mit dem Wortlaut aus
+`viewmodel.PRICE_AGE_MESSAGES` - genau dort, weil die Stufe dieses eine Alter bewertet; am
+Ende des Blocks muesste der Leser zwischen Aussage und Bewertung hin und her springen. Der
+Paper-Trading-Hinweis bleibt, wo er steht: er gehoert zum Kandidaten als Ganzem, nicht zu
+einer einzelnen Kennzahl. Unterhalb der ersten Schwelle und ohne Cache-Eintrag entsteht keine
+Zeile - dann ist die Textausgabe Zeichen fuer Zeichen die von vor 14c5. Die zwei Schwellen
+stehen in params.yaml und werden in `viewmodel.build` angewandt; die CLI haelt kein Alter
+gegen eine Zahl.
+
+Das Etikett `Preisalter:` gehoert der Zeile und nicht dem Satz: der Wortlaut beginnt selbst
+mit "Hinweis:" bzw. "Warnung:", und `paper_trading_only` schreibt hier schon eine Zeile
+"Hinweis: ...". Ohne eigenes Etikett truege ein Gold-Kandidat mit altem Preis zwei Zeilen
+mit demselben Etikett - gegen die Lesekonvention `<Etikett>: <Wert>` aus 13b (Festlegung A).
+Geaendert wird deshalb die Zeile, nicht der Satz: den sagt das Detail der Weboberflaeche
+Zeichen fuer Zeichen genauso.
+
+Der Wortlaut liegt im Modell und nicht hier, weil das Detail der Weboberflaeche denselben Satz
+sagt (`web/detail.py`); zweimal geschrieben liefe er auseinander. `--json` bleibt feldgleich
+und wertgleich (Vertrag aus 13b): die Stufe kommt nicht in das Dokument. Ein maschineller
+Leser nimmt ohnehin `--json` - dort steht `price_age_min`, und mit `price_age_notice_min` und
+`price_age_warn_min` aus params.yaml ist die Stufe daraus abzuleiten. Die Textausgabe hat
+keine Metadaten und bekommt fuer die Stufe auch keine.
+
 Beruehrte Annahmen aus Anhang A: A1 (5er-Pfad nur Paper-Trading - deshalb `--gold`
 standardmaessig aus und der Hinweis je Gold-Kandidat), A6 (`r` bleibt der pessimistische
 Platzhalter aus params, den `pipeline` setzt), A7/A9 mittelbar ueber die Preise des Scans.
@@ -521,9 +549,12 @@ def _candidate_lines(candidate: viewmodel.CandidateView) -> list[str]:
             f"{_INDENT}T_beschaffung: {candidate.t_days_text} Tage",
             f"{_INDENT}max_repeats: {candidate.max_repeats_text}",
             f"{_INDENT}Preisdaten: {candidate.price_age_text}",
-            f"{_INDENT}Geteilte Listings: {_shared_text(candidate.shared_listing_ids)}",
         ]
     )
+    if candidate.price_age_level is not None:
+        message = viewmodel.PRICE_AGE_MESSAGES[candidate.price_age_level]
+        lines.append(f"{_INDENT}Preisalter: {message.format(age=candidate.price_age_text)}")
+    lines.append(f"{_INDENT}Geteilte Listings: {_shared_text(candidate.shared_listing_ids)}")
     return lines
 
 

@@ -115,8 +115,9 @@ Zwei, und beide sind keine Stellschraube:
 
 Die Stufe des Preisalters bringt keine dritte: sie kommt fertig aus dem Modell
 (`candidate.price_age_level`), das Modul prueft nur, ob sie da ist, und schlaegt den Wortlaut
-dazu in `_PRICE_AGE_MESSAGES` nach. Ein Alter wird hier nie gegen eine Schwelle gehalten
-(v7.1 #24).
+dazu in `viewmodel.PRICE_AGE_MESSAGES` nach - seit Schritt 14c5 liegt der Wortlaut dort, weil
+die Kommandozeile denselben Satz sagt und er nicht zweimal existieren darf. Ein Alter wird hier
+nie gegen eine Schwelle gehalten (v7.1 #24).
 
 Beruehrte Annahmen aus Anhang A: A1 (Paper-Trading-Warnung am 5er-Kandidaten).
 """
@@ -187,26 +188,11 @@ _WARNING_SHARED = "shared_listing"
 _WARNING_PAPER = "paper_trading"
 _WARNING_PROB_SUM = "prob_sum"
 _WARNING_BUDGET = "budget_exhausted"
-"""Werte von `data-warning` (Festlegung F): das Merkmal, das die Warnung ausgeloest hat."""
+"""Werte von `data-warning` (Festlegung F): das Merkmal, das die Warnung ausgeloest hat.
 
-_PRICE_AGE_MESSAGES = {
-    viewmodel.PRICE_AGE_NOTICE: (
-        "Hinweis: der Preis des Ziel-Outcomes ist {age} — Schwelle price_age_notice_min "
-        "erreicht; ein Scan würde ihn jetzt neu holen (#24). sell(o) und EV bleiben "
-        "unverändert."
-    ),
-    viewmodel.PRICE_AGE_WARN: (
-        "Warnung: der Preis des Ziel-Outcomes ist {age} — Schwelle price_age_warn_min "
-        "erreicht; er ist älter als die Haltefrist, die er bewerten soll (#24). sell(o) und "
-        "EV bleiben unverändert."
-    ),
-}
-"""Je Stufe des Modells ein Wortlaut (v7.1 #24); das Alter selbst kommt als `price_age_text`.
-
-`data-warning` traegt die Stufe selbst - so sind die beiden Stufen maschinell zu
-unterscheiden, und der Wert benennt wie bei den anderen Warnungen das Merkmal des Modells
-(Festlegung F). Unterhalb der ersten Schwelle traegt der Kandidat keine Stufe und es gibt
-keine Zeile; ohne Cache-Eintrag ebenso wenig, dort bleibt es beim Geviertstrich.
+Die Stufe des Preisalters steht mit ihrem eigenen Wert dort (`viewmodel.PRICE_AGE_NOTICE`,
+`viewmodel.PRICE_AGE_WARN`) - so sind die beiden Stufen maschinell zu unterscheiden, und der
+Wert benennt wie hier das Merkmal des Modells.
 """
 
 
@@ -312,7 +298,9 @@ def _warnings(
             )
     level = candidate.price_age_level
     if level is not None:
-        found.append((level, _PRICE_AGE_MESSAGES[level].format(age=candidate.price_age_text)))
+        found.append(
+            (level, viewmodel.PRICE_AGE_MESSAGES[level].format(age=candidate.price_age_text))
+        )
     if candidate.shared_listing_ids:
         found.append(
             (

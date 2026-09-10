@@ -57,6 +57,7 @@ Signaturen
     ScanView, CandidateView, InputView, OutcomeView, SkippedView (frozen dataclasses)
     EM_DASH, FLOAT_UNKNOWN, PAPER_TRADING_NOTE: str
     PRICE_AGE_NOTICE, PRICE_AGE_WARN: str - die zwei Stufen des Preisalters (N2)
+    PRICE_AGE_MESSAGES: dict[str, str] - je Stufe der Wortlaut mit Platzhalter `{age}`
     _params() -> dict: einziger Zugriff des Moduls auf params.yaml.
 
 Entscheidungen des Teamleiters (verbindlich fuer Schritt 14a)
@@ -98,6 +99,10 @@ N2. Schritt 14c3 (v7.1 #24): das Alter der Preisdaten wird nicht nur angezeigt, 
     bleiben unberuehrt, und `json_payload` bleibt feldgleich (Schritt 13b). Sie gehoert ins
     Modell, weil "der Preis ist alt" eine Aussage ueber das Scanergebnis ist und nicht ueber
     eine Oberflaeche: `web/` liest `params.yaml` nicht.
+N3. Schritt 14c5: der Wortlaut zu den beiden Stufen (`PRICE_AGE_MESSAGES`) liegt seit dem
+    Schritt hier statt privat in `web/detail.py` - die Kommandozeile nennt die Stufe seither
+    auch, und derselbe Satz darf nicht zweimal geschrieben stehen. Der Wortlaut selbst hat
+    sich beim Umzug nicht geaendert; er gehoert zum Modell wie `PAPER_TRADING_NOTE`.
 
 Festlegungen dieses Moduls (aus dem Test heraus begruendet)
 ==========================================================
@@ -184,6 +189,26 @@ PRICE_AGE_NOTICE = "price_age_notice"
 
 PRICE_AGE_WARN = "price_age_warn"
 """#24: ab `price_age_warn_min` - aelter als die Haltefrist, die er bewerten soll."""
+
+PRICE_AGE_MESSAGES = {
+    PRICE_AGE_NOTICE: (
+        "Hinweis: der Preis des Ziel-Outcomes ist {age} — Schwelle price_age_notice_min "
+        "erreicht; ein Scan würde ihn jetzt neu holen (#24). sell(o) und EV bleiben "
+        "unverändert."
+    ),
+    PRICE_AGE_WARN: (
+        "Warnung: der Preis des Ziel-Outcomes ist {age} — Schwelle price_age_warn_min "
+        "erreicht; er ist älter als die Haltefrist, die er bewerten soll (#24). sell(o) und "
+        "EV bleiben unverändert."
+    ),
+}
+"""Je Stufe des Modells ein Wortlaut (v7.1 #24); das Alter selbst kommt als `price_age_text`.
+
+Ein Wortlaut, ein Ort (Schritt 14c5): `web/detail.py` und `cli.py` lesen beide von hier, sonst
+liefen die zwei Wege beim naechsten Umbau auseinander. Der einzige Platzhalter `{age}` nimmt
+`price_age_text`. Unterhalb der ersten Schwelle traegt der Kandidat keine Stufe und es gibt
+keinen Satz; ohne Cache-Eintrag ebenso wenig, dort bleibt es beim Geviertstrich.
+"""
 
 _BASE = 10
 """Basis der Dezimalanzeige (Formatkonstante, siehe "Zahlen im Modul")."""
