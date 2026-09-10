@@ -56,6 +56,7 @@ Signaturen
     fraction_text(value) -> str; dash(value) -> str
     ScanView, CandidateView, InputView, OutcomeView, SkippedView (frozen dataclasses)
     EM_DASH, FLOAT_UNKNOWN, PAPER_TRADING_NOTE: str
+    PRICE_AGE_NOTICE, PRICE_AGE_WARN: str - die zwei Stufen des Preisalters (N2)
     _params() -> dict: einziger Zugriff des Moduls auf params.yaml.
 
 Entscheidungen des Teamleiters (verbindlich fuer Schritt 14a)
@@ -88,6 +89,15 @@ N1. Das Modell nennt das Universum (3.4): `collection_ids` (sortierte Schluessel
     `BuildResult`, jeweils mit Anzahl und Anzeigetext. Die Statuszeile des Entwurfs zeigt
     davon "n Collections" (design/Tradeup Scanner.dc.html, `statusCells`). Das ist keine
     der fuenf urspruenglichen Entscheidungen, sondern eine spaetere Freigabe.
+N2. Schritt 14c3 (v7.1 #24): das Alter der Preisdaten wird nicht nur angezeigt, sondern
+    bewertet. `CandidateView.price_age_level` traegt die Stufe - `PRICE_AGE_NOTICE` ab
+    `price_age_notice_min`, `PRICE_AGE_WARN` ab `price_age_warn_min` (Grenzen
+    einschliesslich, die Warnstufe gewinnt), sonst `None`. Ohne Cache-Eintrag gibt es keine
+    Stufe (`price_age_min is None` -> `price_age_level is None`); eine behauptete Stufe waere
+    geschaetzt. Die Stufe ist reine Anzeige: `sell(o)`, EV, ROI, HitRate und die Reihenfolge
+    bleiben unberuehrt, und `json_payload` bleibt feldgleich (Schritt 13b). Sie gehoert ins
+    Modell, weil "der Preis ist alt" eine Aussage ueber das Scanergebnis ist und nicht ueber
+    eine Oberflaeche: `web/` liest `params.yaml` nicht.
 
 Festlegungen dieses Moduls (aus dem Test heraus begruendet)
 ==========================================================
@@ -127,9 +137,10 @@ I.  Namen: `market_hash_name` je Outcome und `target_market_hash_name` je Kandid
 Zahlen im Modul
 ===============
 
-Jede Zahl kommt aus params.yaml (`repeat_divisor`, `target_wears`); im Code stehen nur die
-strukturellen 0 und 1 (Vorzeichenvergleich, erster Slot, erster Kandidat, eine Minute) und
-die Formatkonstanten der Anzeige: `_BASE` (Dezimalbasis), `_CENT_DECIMALS` (ein Euro hat
+Jede Zahl kommt aus params.yaml (`repeat_divisor`, `target_wears` und seit N2 die beiden
+Schwellen `price_age_notice_min`, `price_age_warn_min`); im Code stehen nur die strukturellen
+0 und 1 (Vorzeichenvergleich, erster Slot, erster Kandidat, eine Minute) und die
+Formatkonstanten der Anzeige: `_BASE` (Dezimalbasis), `_CENT_DECIMALS` (ein Euro hat
 zwei Nachkommastellen) und `_PERCENT_DECIMALS` (Prozent mit zwei Nachkommastellen,
 Entscheidung 2). Beides sind Anzeigeformate, keine Stellschrauben der Rechnung.
 
@@ -154,6 +165,12 @@ FLOAT_UNKNOWN = "float_unknown"
 
 PAPER_TRADING_NOTE = "nur Paper-Trading (A1)"
 """A1: "Bis verifiziert: 5er-Pfad nur im Paper-Trading" - steht an jedem 5er-Kandidaten."""
+
+PRICE_AGE_NOTICE = "price_age_notice"
+"""#24: ab `price_age_notice_min` - der Preis waere bei einem Scan jetzt neu geholt worden."""
+
+PRICE_AGE_WARN = "price_age_warn"
+"""#24: ab `price_age_warn_min` - aelter als die Haltefrist, die er bewerten soll."""
 
 _BASE = 10
 """Basis der Dezimalanzeige (Formatkonstante, siehe "Zahlen im Modul")."""
@@ -412,6 +429,7 @@ class CandidateView:
     max_repeats_text: str
     price_age_min: int | None
     price_age_text: str
+    price_age_level: str | None
     shared_listing_ids: tuple[str, ...]
     shared_text: str
 
@@ -491,6 +509,23 @@ def _price_age_min(
         return None
     fetched_at, _body = cached
     return (now - datetime.fromisoformat(fetched_at)) // timedelta(minutes=1)
+
+
+def _price_age_level(minutes: int | None, p: dict[str, Any]) -> str | None:
+    """Die Stufe des Preisalters (#24, Nachtrag N2); die Grenzen sind einschliesslich.
+
+    Ohne Cache-Eintrag gibt es keine Stufe: `None` heisst "unbekannt", nicht "frisch"
+    (CLAUDE.md: nie schaetzen). Ein negatives Alter - die Uhr laeuft hinter dem Eintrag -
+    liegt unterhalb der ersten Schwelle und bekommt darum ebenfalls keine Stufe; angezeigt
+    wird es weiter so, wie es ist.
+    """
+    if minutes is None:
+        return None
+    if minutes >= int(p["price_age_warn_min"]):
+        return PRICE_AGE_WARN
+    if minutes >= int(p["price_age_notice_min"]):
+        return PRICE_AGE_NOTICE
+    return None
 
 
 def _max_repeats(
@@ -640,6 +675,7 @@ def _candidate_view(
         max_repeats_text=EM_DASH if repeats is None else fraction_text(repeats),
         price_age_min=age,
         price_age_text=_price_age_text(age),
+        price_age_level=_price_age_level(age, p),
         shared_listing_ids=shared,
         shared_text=_shared_text(shared),
     )

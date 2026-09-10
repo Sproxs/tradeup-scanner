@@ -50,8 +50,11 @@ Entscheidungen des Teamleiters (verbindlich fuer Schritt 14c2)
     `sell_cent == 0` (kein Preis bekannt, EV pessimistisch), ein Input mit `planned`
     (Status geplant, Float-Budget je offenem Slot), `prob_sum != 1` (ein Fehler im Modell,
     der sichtbar sein muss), nichtleere `shared_listing_ids` (3.5) und `budget_exhausted`
-    des Scans. Keine Warnung, die eine Schwelle braucht, die das Modell nicht traegt -
-    insbesondere kein "Preisdaten zu alt".
+    des Scans. Keine Warnung, die eine Schwelle braucht, die das Modell nicht traegt.
+    Das Alter der Preisdaten steht hier unbewertet da: seine zwei Schwellen kamen erst mit
+    Schritt 14c3 (v7.1 #24) hinzu und werden in `viewmodel.build` angewandt, nicht in der
+    Oberflaeche. Das Szenario dieses Tests hat keinen Eintrag im `api_cache` und traegt
+    darum keine Stufe - hier bleibt es bei den sieben Merkmalen oben.
 8.  Liste: Kopf mit Anzahl (`count_text`), die drei Sortierknoepfe als Links
     (`/kandidaten?sort=...`) mit dem aktiven ueber `data-active`, je Zeile Nummer,
     Ziel-Outcome, Collection, Status/Contract-Typ und die Zellen ROI, HitRate, Kosten
@@ -1629,7 +1632,15 @@ def test_step14c_detail_warns_when_the_request_budget_was_exhausted():
 
 
 def test_step14c_detail_shows_no_warning_that_needs_an_unknown_threshold(state, view):
-    """Entscheidung 7: ohne Altersschwelle im Modell waere "Preisdaten zu alt" geraten."""
+    """Entscheidung 7: keine Warnung ohne ein Merkmal des Modells - hier fehlt jedes.
+
+    Die zwei Schwellen des Preisalters gibt es seit Schritt 14c3 (v7.1 #24). Die Zusicherung
+    bleibt trotzdem richtig, nur mit anderer Begruendung: das Szenario dieses Tests hat
+    keinen Eintrag im `api_cache`, alle vier Kandidaten tragen `price_age_min is None` und
+    damit keine Stufe - also rendert keine der vier Seiten eine Zeile zum Alter.
+    `N_sales_min` und `liquidity_discount` sind Schwellen der Rechnung (3.1); sie gehoeren
+    auf keine Seite als Warnung.
+    """
     for candidate in view.candidates:
         text = _body(_get(state, layout.detail_path(candidate.index)))
         assert "zu alt" not in text, candidate.index

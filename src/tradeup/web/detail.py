@@ -2,9 +2,9 @@
 
 Spezifikation: docs/PLAN.md "Nutzerfluss" Schritt 5 (die Anzeigeliste ist die Spezifikation),
 3.1 (`sell(o) = net(P25)`, `L(o)`), 3.2 (Beschaffungswege, `churn_cost`, T_beschaffung), 3.5
-(geteilte Listings), 2.3 v7.1 #19 (`float_unknown`), Anhang A1 (5er-Pfad nur Paper-Trading),
-`docs/TASKS.md` Zeile 14c2 und der Entwurf `design/Tradeup Scanner.dc.html` (Block `isDetail`
-mit `detailVals`) mit `design/README.md`.
+(geteilte Listings), 2.3 v7.1 #19 (`float_unknown`), v7.1 #24 (Stufe des Preisalters),
+Anhang A1 (5er-Pfad nur Paper-Trading), `docs/TASKS.md` Zeilen 14c2 und 14c3 und der Entwurf
+`design/Tradeup Scanner.dc.html` (Block `isDetail` mit `detailVals`) mit `design/README.md`.
 
 Plan-Wortlaut, der hier umgesetzt wird
 ======================================
@@ -48,10 +48,12 @@ Entscheidungen des Teamleiters, die hier gelten (14c2)
     geraten (CLAUDE.md: nie schaetzen).
 7.  Warnungen ausschliesslich aus Merkmalen, die das Modell traegt: ein Input mit `planned`,
     ein Outcome ohne `out_float`, ein Outcome mit `sell_cent == 0`, geteilte Listings (3.5),
-    `paper_trading_only` (A1), `prob_sum != 1` (ein Fehler im Modell, der sichtbar sein muss)
-    und `budget_exhausted` des Scans. Keine Warnung, die eine Schwelle braucht, die das Modell
-    nicht traegt - insbesondere kein "Preisdaten zu alt". Ein Kandidat ohne Merkmal bekommt
-    keinen Warnungsbereich, nicht einen leeren.
+    `paper_trading_only` (A1), `prob_sum != 1` (ein Fehler im Modell, der sichtbar sein muss),
+    `budget_exhausted` des Scans und seit Schritt 14c3 `price_age_level` (v7.1 #24). Keine
+    Warnung, die eine Schwelle braucht, die das Modell nicht traegt: die zwei Schwellen des
+    Preisalters stehen in `params.yaml` und werden in `viewmodel.build` angewandt: hierher
+    kommt die fertige Stufe, kein Alter zum Vergleichen (v7.1 #24). Ein Kandidat ohne Merkmal
+    bekommt keinen Warnungsbereich, nicht einen leeren.
 8.  Kein `float`, kein `Fraction`, das die Oberflaeche selbst rechnet, keine eigene
     Zahlenformatierung: angezeigt werden ausschliesslich die fertigen `*_text` des Modells
     (Entscheidung 8 aus 14b).
@@ -88,10 +90,6 @@ Nichts davon wird hier gerechnet, geraten oder angezeigt; jeder Punkt hat einen 
     ohnehin an. Bis dahin steht die Quelle als Text -> 14e.
 *   `P25` als Zahl und die Gebuehrenzeile mit Betrag - `sell` ist bereits netto (3.1) -> 14f.
 *   `detail.history`, das Diagramm und "§5 - Preisverlauf" -> 14f.
-*   Eine Schwelle fuer "Preisdaten zu alt" - das Modell traegt nur `price_age_min`, keine
-    Schwelle; eine geratene Schwelle waere eine Aussage. Der Punkt hat keinen Schritt: er
-    braucht eine Schwelle in `params.yaml` und damit eine Plan-Entscheidung; der Teamleiter
-    hat sie dem Nutzer vorgelegt.
 
 Abweichungen vom Entwurf (bewusst, nicht vertagt)
 =================================================
@@ -114,6 +112,9 @@ Zwei, und beide sind keine Stellschraube:
     sein"), gegen die hier geprueft wird.
 *   `outcome.sell_cent == 0` in `_warnings` - die 0 ist das Sentinel aus 3.1 ("fehlender
     Preis -> `sell = 0`"), gegen das hier verglichen wird, kein Betrag.
+
+Die Stufe des Preisalters bringt keine dritte: verglichen wird `candidate.price_age_level`
+gegen die Konstanten des Modells, nie ein Alter gegen eine Schwelle (v7.1 #24).
 
 Beruehrte Annahmen aus Anhang A: A1 (Paper-Trading-Warnung am 5er-Kandidaten).
 """
@@ -184,6 +185,26 @@ _WARNING_PAPER = "paper_trading"
 _WARNING_PROB_SUM = "prob_sum"
 _WARNING_BUDGET = "budget_exhausted"
 """Werte von `data-warning` (Festlegung F): das Merkmal, das die Warnung ausgeloest hat."""
+
+_PRICE_AGE_MESSAGES = {
+    viewmodel.PRICE_AGE_NOTICE: (
+        "Hinweis: der Preis des Ziel-Outcomes ist {age} — Schwelle price_age_notice_min "
+        "erreicht; ein Scan würde ihn jetzt neu holen (#24). sell(o) und EV bleiben "
+        "unverändert."
+    ),
+    viewmodel.PRICE_AGE_WARN: (
+        "Warnung: der Preis des Ziel-Outcomes ist {age} — Schwelle price_age_warn_min "
+        "erreicht; er ist älter als die Haltefrist, die er bewerten soll (#24). sell(o) und "
+        "EV bleiben unverändert."
+    ),
+}
+"""Je Stufe des Modells ein Wortlaut (v7.1 #24); das Alter selbst kommt als `price_age_text`.
+
+`data-warning` traegt die Stufe selbst - so sind die beiden Stufen maschinell zu
+unterscheiden, und der Wert benennt wie bei den anderen Warnungen das Merkmal des Modells
+(Festlegung F). Unterhalb der ersten Schwelle traegt der Kandidat keine Stufe und es gibt
+keine Zeile; ohne Cache-Eintrag ebenso wenig, dort bleibt es beim Geviertstrich.
+"""
 
 
 # --- Kopf (Entwurf: `head1`, `head2`, `detail.metrics`) -----------------------------------------
@@ -286,6 +307,9 @@ def _warnings(
                     ),
                 )
             )
+    level = candidate.price_age_level
+    if level is not None:
+        found.append((level, _PRICE_AGE_MESSAGES[level].format(age=candidate.price_age_text)))
     if candidate.shared_listing_ids:
         found.append(
             (
