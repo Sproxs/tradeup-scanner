@@ -1,8 +1,8 @@
-"""Schritt 14b/14c1/14c2 - `webapp.py`: Transport und Routing der Weboberflaeche.
+"""Schritt 14b/14c1/14c2/14d2 - `webapp.py`: Transport und Routing der Weboberflaeche.
 
 Spezifikation: docs/PLAN.md "Nutzerfluss" Schritte 1 und 5, 3.4, Anhang C (Bankroll-Warnung),
-`docs/TASKS.md` Zeilen 14b (Geruest), 14c1 (Umbau) und 14c2 (Liste und Detail) und der Entwurf
-`design/Tradeup Scanner.dc.html` mit `design/README.md`.
+`docs/TASKS.md` Zeilen 14b (Geruest), 14c1 (Umbau), 14c2 (Liste und Detail) und 14d2 (Halter
+und Routen) und der Entwurf `design/Tradeup Scanner.dc.html` mit `design/README.md`.
 
 Was hier steht und was nicht (Schnitt aus 14c1)
 ===============================================
@@ -19,14 +19,21 @@ steht seit 14c1 im Paket `tradeup.web`:
     web/candidates.py  Bildschirm 2 "Kandidatenliste" mit der Sortierung (14c2)
     web/detail.py      Bildschirm 3 "Kandidaten-Detail" (14c2)
 
+Seit 14d2 weiss es auch nicht mehr, wie ein Scan gehalten wird: der veraenderliche Zustand
+(laeuft einer, was kam beim letzten heraus) sitzt in `tradeup.runner`. `webapp.py` fragt ihn
+ueber `scan_status(state)` und startet ihn ueber `POST /scan` - mehr nicht.
+
 `webapp.py` bleibt die oeffentliche Flaeche: `OVERVIEW_PATH`, `CANDIDATES_PATH`,
-`DETAIL_PREFIX`, `detail_path`, `STYLESHEET_PATH` und `EMPTY_NOTE` werden von dort
+`DETAIL_PREFIX`, `detail_path`, `SCAN_PATH`, `STYLESHEET_PATH` und `EMPTY_NOTE` werden von
+dort
 weitergereicht, damit ein Aufrufer nur eine Adresse kennen muss. Seit 14c2 gehoeren dazu auch
 die Adresse der sortierten Liste und ihr Wortschatz: `sort_path`, `SORT_PARAM`, `SORT_KEYS`
 und `DEFAULT_SORT`. Sie stehen mit im `__all__`, statt dass der Satz oben eingeschraenkt
 wuerde - wer eine Sortierung verlinken will, braucht genau diese vier, und sie aus
 `tradeup.web.layout` zu holen hiesse, zwei Module zu kennen, um eine Adresse zu bilden. Die
-Namen bleiben dabei in `layout` definiert; `webapp` reicht dieselben Objekte weiter.
+Namen bleiben dabei in `layout` definiert; `webapp` reicht dieselben Objekte weiter. Genauso
+haelt es 14d2 mit dem Halter: `ScanRunner`, `ScanStatus`, `ScanProgress`, `ScanError`, die
+vier Zustaende und ihr Wortlaut werden aus `tradeup.runner` weitergereicht, nicht nachgebaut.
 
 Plan-Wortlaut, der die Oberflaeche traegt
 =========================================
@@ -42,31 +49,42 @@ Plan-Wortlaut, der die Oberflaeche traegt
 Signaturen
 ==========
 
-    route(path, query, state, method="GET") -> Response: rein, ohne Seiteneffekt
+    route(path, query, state, method="GET") -> Response: rein fuer `GET`; `POST /scan` startet
+    scan_status(state) -> ScanStatus: der eine Ort, der den Scan-Zustand der App bestimmt
     parse_query(query) -> Mapping[str, Sequence[str]]: die Parameter einer Adresse
     parse_target(target) -> tuple[str, Mapping[str, Sequence[str]]]: Pfad und Parameter
     serve(state, host, port) -> None: der duenne `http.server`-Aufsatz
     Response(status, content_type, body, headers): frozen dataclass, `body` ist `bytes`
-    AppState(view, stylesheet, now): der injizierte Zustand der App
+    AppState(view, stylesheet, now, runner): der injizierte Zustand der App
     OVERVIEW_PATH, CANDIDATES_PATH, DETAIL_PREFIX, detail_path, sort_path, SORT_PARAM,
-    SORT_KEYS, DEFAULT_SORT, STYLESHEET_PATH, STYLESHEET_FILE, HTML_CONTENT_TYPE,
-    CSS_CONTENT_TYPE, TEXT_CONTENT_TYPE, EMPTY_NOTE
+    SORT_KEYS, DEFAULT_SORT, SCAN_PATH, STYLESHEET_PATH, STYLESHEET_FILE, HTML_CONTENT_TYPE,
+    CSS_CONTENT_TYPE, TEXT_CONTENT_TYPE, EMPTY_NOTE, METHOD_POST, SCAN_STARTED_NOTE,
+    SCAN_BUSY_NOTE, SCAN_UNAVAILABLE_NOTE, ScanRunner, ScanStatus, ScanProgress, ScanError,
+    SCAN_IDLE, SCAN_RUNNING, SCAN_DONE, SCAN_FAILED, SCAN_STATES, SCAN_STATE_TEXT
 
 Entscheidungen des Teamleiters, die hier gelten (14b)
 ====================================================
 
 1.  Kein Socket in Tests. Transport und Inhalt sind getrennt: `route` ist eine reine Funktion
     und wird ohne Netzwerk geprueft; `serve` wird nicht unit-getestet.
+    **Eingeschraenkt durch 14d2 (Entscheidung D9 des Teamleiters):** rein ist `route` ab
+    hier fuer alle `GET`-Routen; `POST /scan` hat genau einen Seiteneffekt, den Start eines
+    Laufs. Die Einschraenkung ist nur so viel wert wie die Zusicherung, die sie begrenzt -
+    dass **keine** `GET`-Route etwas startet oder veraendert, pinnt
+    `tests/test_step14d2_scanlauf.py::test_step14d2_no_get_route_starts_or_changes_anything`
+    (jede Route der App, auch die mit 404 und 400, an einem Halter, dessen Arbeit und
+    dessen Starter beim Ruf einen Fehler werfen wuerden).
 2.  Serverseitiges Rendern, Standardbibliothek, kein Framework, kein Build-Schritt. Jede
     Antwort ist UTF-8 als `bytes`. Dass jeder Modellwert durch `html.escape` geht, sichert
     `web/html.py`.
 3.  `AppState` haelt die aktuelle `viewmodel.ScanView` (oder `None`), den Pfad zum Stylesheet
-    und die Uhr. Der Zustand wird injiziert; das Ausloesen eines Scans kommt in 14d. Ohne
-    Ergebnis rendert die Uebersicht einen leeren Zustand mit Hinweis, keinen Fehler.
+    und die Uhr. Der Zustand wird injiziert; seit 14d2 kommt der Halter dazu (`runner`), und
+    ohne Halter gilt genau das Verhalten von 14b. Ohne Ergebnis rendert die Uebersicht einen
+    leeren Zustand mit Hinweis, keinen Fehler.
 4.  Routen: `GET /` -> Uebersicht, `GET /_ds/styles.css` -> die Datei aus
     `design/_ds/styles.css` (Pfad ueber die Repo-Wurzel wie in `params.py`; fehlt sie, dann
     404 mit dem gesuchten Pfad, niemals ein geratener Ersatz), alles andere -> 404. Andere
-    Methoden als GET -> 405.
+    Methoden als GET -> 405 (seit 14d2 mit der einen Ausnahme `POST /scan`).
 
 Entscheidungen des Teamleiters, die hier gelten (14c2)
 ======================================================
@@ -86,6 +104,22 @@ B4. Die Uebersicht bleibt lax: sie wertet `query` nicht aus und weist auch nicht
     (`test_step14b_query_is_accepted_but_unused_in_this_step` sichert das zu). Dass die
     beiden Bildschirme aus 14c2 strenger sind, ist gewollt und kein Versehen: sie werten
     Parameter aus, die Uebersicht tut es nicht.
+
+Entscheidungen des Teamleiters, die hier gelten (14d2)
+======================================================
+
+D8. `POST /scan` startet einen Lauf und antwortet mit 303 auf die Uebersicht - ein Neuladen
+    der Seite loest keinen zweiten Scan aus. Ein `GET /scan` gibt es nicht: ein Scan ist
+    keine Adresse, die man besuchen kann, also 405. Damit stimmt der `Allow`-Kopf nicht mehr
+    global: auf `/scan` ist er `POST`, sonst weiter `GET`.
+D9. Siehe Entscheidung 1 oben: `route` ist nur noch fuer die `GET`-Routen rein.
+J.  Zwei Ablehnungen, beide sichtbar statt still (Festlegung J des Gate-Tests): ein Start
+    waehrend eines Laufs ist 409 mit `SCAN_BUSY_NOTE` - eine Weiterleitung auf eine Seite,
+    die ohnehin "laeuft" sagt, verschwiege dem Nutzer, dass sein Klick nichts bewirkt hat.
+    Ohne eingerichteten Halter ist es 503 mit `SCAN_UNAVAILABLE_NOTE` - ein 303 wuerde einen
+    Scan behaupten, den es nicht gibt.
+E.  Was zu sehen ist, sagt `scan_status(state)` und nur sie: mit Halter der Halter, ohne
+    Halter `AppState.view`. Beides zu mischen waere der halbe Stand, den D4 verbietet.
 
 Warum das Zerlegen der Anfrage eine eigene reine Funktion ist (Befund F8 des Gate-Reviewers)
 ===========================================================================================
@@ -117,9 +151,11 @@ A.  `route(path: str, query: Mapping[str, Sequence[str]], state: AppState,
     method: str = "GET") -> Response`. Die Anfrageparameter kommen bereits geparst herein
     (aus `parse_query`, also aus `urllib.parse.parse_qs`); die Form steht fest, damit
     14d/14e sie ohne Umbau benutzen koennen.
-B.  404 und 405 antworten als `text/plain; charset=utf-8` mit einer Meldung im Rumpf; die
-    405-Antwort traegt den Kopf `Allow: GET`. Ein 404 wegen fehlendem Stylesheet nennt den
-    gesuchten Pfad.
+B.  404, 405, 409 und 503 antworten als `text/plain; charset=utf-8` mit einer Meldung im
+    Rumpf; die 405-Antwort traegt den Kopf `Allow` mit der Methode **ihres** Pfades (auf
+    `/scan` `POST`, sonst `GET`). Ein 404 wegen fehlendem Stylesheet nennt den gesuchten
+    Pfad. Auch die 303 hat einen Rumpf: ein Client, der der Weiterleitung nicht folgt, soll
+    nicht vor einer leeren Antwort stehen.
 D.  (Teil, der hier steht) `AppState.now` ist die Uhr der Oberflaeche (Vorbelegung
     `datetime.now(UTC)`), im Test gestellt. Sie wird als Funktion an den Bildschirm gereicht;
     was er damit anzeigt, steht in `web/overview.py`.
@@ -127,8 +163,8 @@ D.  (Teil, der hier steht) `AppState.now` ist die Uhr der Oberflaeche (Vorbelegu
 Zahlen im Modul
 ===============
 
-Ausser den HTTP-Statuscodes (200, 400, 404, 405 - Protokollwerte aus RFC 9110, keine
-Stellschrauben der Rechnung) steht im Modul keine Zahl, die etwas bedeutet. Die beiden
+Ausser den HTTP-Statuscodes (200, 303, 400, 404, 405, 409, 503 - Protokollwerte aus RFC 9110,
+keine Stellschrauben der Rechnung) steht im Modul keine Zahl, die etwas bedeutet. Die beiden
 uebrigen Ziffern sind Stellen in einer Liste und keine Werte: `values[1:]` in `_query_error`
 fragt, ob nach dem ersten Wert eines Parameters noch einer kommt, und `values[0]` in
 `_candidates` nimmt den einen Wert, den es dann noch gibt.
@@ -146,6 +182,18 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from tradeup import params, viewmodel
+from tradeup.runner import (
+    SCAN_DONE,
+    SCAN_FAILED,
+    SCAN_IDLE,
+    SCAN_RUNNING,
+    SCAN_STATE_TEXT,
+    SCAN_STATES,
+    ScanError,
+    ScanProgress,
+    ScanRunner,
+    ScanStatus,
+)
 from tradeup.web.candidates import candidates
 from tradeup.web.detail import detail, empty
 from tradeup.web.layout import (
@@ -154,6 +202,7 @@ from tradeup.web.layout import (
     DETAIL_PREFIX,
     EMPTY_NOTE,
     OVERVIEW_PATH,
+    SCAN_PATH,
     SORT_KEYS,
     SORT_PARAM,
     STYLESHEET_PATH,
@@ -165,6 +214,7 @@ from tradeup.web.overview import overview
 
 __all__ = [
     "ALLOW_HEADER",
+    "ALLOW_POST_HEADER",
     "AMBIGUOUS_PARAM_NOTE",
     "CANDIDATES_PATH",
     "CSS_CONTENT_TYPE",
@@ -173,17 +223,32 @@ __all__ = [
     "EMPTY_NOTE",
     "EMPTY_PARAM_NOTE",
     "HTML_CONTENT_TYPE",
+    "LOCATION_HEADER",
     "METHOD_GET",
     "METHOD_HEAD",
     "METHOD_NOT_ALLOWED_NOTE",
+    "METHOD_POST",
     "NOT_FOUND_NOTE",
     "OVERVIEW_PATH",
+    "SCAN_BUSY_NOTE",
+    "SCAN_DONE",
+    "SCAN_FAILED",
+    "SCAN_IDLE",
+    "SCAN_PATH",
+    "SCAN_RUNNING",
+    "SCAN_STARTED_NOTE",
+    "SCAN_STATES",
+    "SCAN_STATE_TEXT",
+    "SCAN_UNAVAILABLE_NOTE",
     "SORT_KEYS",
     "SORT_PARAM",
     "STATUS_BAD_REQUEST",
+    "STATUS_CONFLICT",
     "STATUS_METHOD_NOT_ALLOWED",
     "STATUS_NOT_FOUND",
     "STATUS_OK",
+    "STATUS_SEE_OTHER",
+    "STATUS_UNAVAILABLE",
     "STYLESHEET_FILE",
     "STYLESHEET_MISSING_NOTE",
     "STYLESHEET_PATH",
@@ -192,10 +257,15 @@ __all__ = [
     "UNKNOWN_SORT_NOTE",
     "AppState",
     "Response",
+    "ScanError",
+    "ScanProgress",
+    "ScanRunner",
+    "ScanStatus",
     "detail_path",
     "parse_query",
     "parse_target",
     "route",
+    "scan_status",
     "serve",
     "sort_path",
 ]
@@ -224,14 +294,44 @@ STATUS_NOT_FOUND = 404
 STATUS_METHOD_NOT_ALLOWED = 405
 """RFC 9110: die Methode ist hier nicht vorgesehen; `Allow` nennt die, die es ist."""
 
+STATUS_SEE_OTHER = 303
+"""RFC 9110: die Antwort auf den Start steht woanders - und wird mit `GET` geholt (D8).
+
+Darum 303 und nicht 307: ein Neuladen der Uebersicht soll den Scan nicht noch einmal
+ausloesen.
+"""
+
+STATUS_CONFLICT = 409
+"""RFC 9110: der Zustand der App vertraegt die Anfrage nicht - es laeuft schon ein Scan (D3).
+
+Eine Weiterleitung waere hier still: die Uebersicht sagt ohnehin "laeuft", und der Nutzer
+erfuehre nicht, dass **sein** Klick nichts ausgeloest hat.
+"""
+
+STATUS_UNAVAILABLE = 503
+"""RFC 9110: diesen Dienst kann diese App gerade nicht - es ist kein Halter eingerichtet.
+
+Ein stilles 303 wuerde einen Scan behaupten, den es nicht gibt (CLAUDE.md: pessimistisch bei
+Unsicherheit).
+"""
+
 METHOD_GET = "GET"
-"""Die einzige Methode bis 14d; die Seitenleiste schickt noch nichts ab (Entscheidung 5)."""
+"""Die Methode jedes Bildschirms; sie liest nur und loest nichts aus (Entscheidung D9)."""
+
+METHOD_POST = "POST"
+"""Die Methode des einen Seiteneffekts: `POST /scan` startet einen Lauf (D8)."""
 
 METHOD_HEAD = "HEAD"
 """RFC 9110: dieselbe Antwort wie `GET`, nur ohne Rumpf - das entscheidet der Transport."""
 
 ALLOW_HEADER = ("Allow", METHOD_GET)
-"""Festlegung B: die 405-Antwort nennt die erlaubte Methode."""
+"""Festlegung B: die 405-Antwort nennt die erlaubte Methode - auf jedem Bildschirm `GET`."""
+
+ALLOW_POST_HEADER = ("Allow", METHOD_POST)
+"""Derselbe Kopf fuer `/scan`: dort ist `POST` die erlaubte Methode und `GET` der Fehler."""
+
+LOCATION_HEADER = "Location"
+"""RFC 9110: wohin die Weiterleitung nach dem Start zeigt (auf die Uebersicht)."""
 
 _DO_PREFIX = "do_"
 """Unter diesem Namen sucht `BaseHTTPRequestHandler` die Behandlung einer Methode."""
@@ -254,6 +354,15 @@ Tippfehler (Entscheidung B2 des Teamleiters)."""
 
 AMBIGUOUS_PARAM_NOTE = "Parameter mehrfach angegeben: "
 """Meldung eines 400; `?sort=ev&sort=roi` wird abgewiesen, nicht ausgelegt (B1)."""
+
+SCAN_STARTED_NOTE = "Scan gestartet."
+"""Rumpf der Weiterleitung nach einem Start; ein Client, der ihr nicht folgt, sieht ihn."""
+
+SCAN_BUSY_NOTE = "Es laeuft bereits ein Scan."
+"""Meldung des 409: die Ablehnung eines zweiten Starts ist sichtbar, nicht still (D3)."""
+
+SCAN_UNAVAILABLE_NOTE = "Kein Scan eingerichtet."
+"""Meldung des 503: ohne Halter kann diese App keinen Scan starten (Festlegung J)."""
 
 EMPTY_PARAM_NOTE = "Parameter ohne Wert: "
 """Meldung eines 400 fuer einen Parameter mit leerer Werteliste (`{"sort": []}`).
@@ -284,11 +393,37 @@ def _utc_now() -> datetime:
 
 @dataclass(frozen=True)
 class AppState:
-    """Der injizierte Zustand: das Anzeigemodell, das Stylesheet und die Uhr (Festlegung D)."""
+    """Der injizierte Zustand: Anzeigemodell, Stylesheet, Uhr und seit 14d2 der Halter.
+
+    Ohne Halter (`runner is None`) bleibt alles wie in 14b: `view` ist das Ergebnis, und der
+    Knopf "Scan starten" ist aus - es gibt nichts zu starten. Mit Halter sagt allein der
+    Halter, was zu sehen ist; `view` wird dann nicht dazugemischt (Festlegung E des
+    Gate-Tests). Zwei Quellen fuer dasselbe Ergebnis waeren genau der halbe Stand, den D4
+    verbietet.
+    """
 
     view: viewmodel.ScanView | None = None
     stylesheet: Path = STYLESHEET_FILE
     now: Callable[[], datetime] = field(default=_utc_now)
+    runner: ScanRunner | None = None
+
+
+def scan_status(state: AppState) -> ScanStatus:
+    """Der eine Ort, der aus dem Zustand der App einen Scan-Zustand macht (Festlegung E).
+
+    Ohne Halter gibt es nichts zu starten und nichts, was laufen koennte: dann ist ein
+    vorhandenes Ergebnis "fertig" und ein fehlendes "nichts gelaufen" - genau das Verhalten
+    aus 14b, nur benannt.
+    """
+    if state.runner is None:
+        return ScanStatus(
+            state=SCAN_DONE if state.view is not None else SCAN_IDLE,
+            view=state.view,
+            progress=None,
+            error=None,
+            can_start=False,
+        )
+    return state.runner.snapshot()
 
 
 # --- Routing (Entscheidung 4, Festlegungen A und B) ---------------------------------------------
@@ -347,7 +482,9 @@ def _query_error(
     return None
 
 
-def _candidates(query: Mapping[str, Sequence[str]], state: AppState) -> Response:
+def _candidates(
+    query: Mapping[str, Sequence[str]], view: viewmodel.ScanView | None
+) -> Response:
     """Bildschirm 2; ohne `sort` gilt EV, ein unbekannter Wert ist 400 (Entscheidung 2)."""
     error = _query_error(query, (SORT_PARAM,))
     if error is not None:
@@ -356,10 +493,12 @@ def _candidates(query: Mapping[str, Sequence[str]], state: AppState) -> Response
     sort_key = DEFAULT_SORT if values is None else values[0]
     if sort_key not in SORT_KEYS:
         return _plain(STATUS_BAD_REQUEST, f"{UNKNOWN_SORT_NOTE}{sort_key}")
-    return _page(candidates(state.view, sort_key))
+    return _page(candidates(view, sort_key))
 
 
-def _detail(path: str, query: Mapping[str, Sequence[str]], state: AppState) -> Response:
+def _detail(
+    path: str, query: Mapping[str, Sequence[str]], view: viewmodel.ScanView | None
+) -> Response:
     """Bildschirm 3; der Schluessel ist `index`, jede andere Schreibweise ist 404 (B3).
 
     Ohne Scan steht hier die leere Anzeige und kein 404: die Adresse ist in Ordnung, es gibt
@@ -371,12 +510,31 @@ def _detail(path: str, query: Mapping[str, Sequence[str]], state: AppState) -> R
     index = detail_index(path)
     if index is None:
         return _plain(STATUS_NOT_FOUND, f"{NOT_FOUND_NOTE}{path}")
-    if state.view is None:
+    if view is None:
         return _page(empty())
-    for candidate in state.view.candidates:
+    for candidate in view.candidates:
         if candidate.index == index:
-            return _page(detail(state.view, candidate))
+            return _page(detail(view, candidate))
     return _plain(STATUS_NOT_FOUND, f"{NOT_FOUND_NOTE}{path}")
+
+
+def _scan(query: Mapping[str, Sequence[str]], state: AppState) -> Response:
+    """Der eine Seiteneffekt der Anwendung: einen Lauf starten (D8, D9, Festlegung J).
+
+    Drei Ausgaenge, alle sichtbar: gestartet (303 auf die Uebersicht - ein Neuladen loest
+    keinen zweiten Scan aus), schon einer unterwegs (409 mit `SCAN_BUSY_NOTE`), kein Halter
+    eingerichtet (503 mit `SCAN_UNAVAILABLE_NOTE`). Ein Anfrageparameter ist auch hier ein
+    Fehler (B2): `/scan?c_max=999` sieht aus wie eine Eingabe und ist keine - die Eingabe
+    kommt in 14e.
+    """
+    error = _query_error(query, ())
+    if error is not None:
+        return error
+    if state.runner is None:
+        return _plain(STATUS_UNAVAILABLE, SCAN_UNAVAILABLE_NOTE)
+    if not state.runner.start():
+        return _plain(STATUS_CONFLICT, SCAN_BUSY_NOTE)
+    return _plain(STATUS_SEE_OTHER, SCAN_STARTED_NOTE, ((LOCATION_HEADER, OVERVIEW_PATH),))
 
 
 def route(
@@ -385,22 +543,35 @@ def route(
     state: AppState,
     method: str = METHOD_GET,
 ) -> Response:
-    """Die Antwort auf eine Anfrage - rein, ohne Seiteneffekt (Entscheidung 1, Festlegung A).
+    """Die Antwort auf eine Anfrage; rein bis auf `POST /scan` (Entscheidung 1, D9).
 
     `query` kommt geparst herein (aus `parse_query`). Die Uebersicht wertet sie
     weiterhin nicht aus und weist auch nichts ab (Entscheidung B4 des Teamleiters; 14b sichert
     das zu); die beiden Bildschirme aus 14c2 nehmen nur die Parameter an, die sie kennen.
+
+    Jede `GET`-Route liest nur: keine von ihnen startet einen Scan oder veraendert den
+    Zustand, auch nicht die, die 404 oder 400 antwortet
+    (`test_step14d2_no_get_route_starts_or_changes_anything`). Was zu sehen ist, sagt
+    `scan_status` - mit Halter der Halter, ohne ihn `AppState.view` (Festlegung E).
     """
+    if path == SCAN_PATH:
+        if method != METHOD_POST:
+            return _plain(
+                STATUS_METHOD_NOT_ALLOWED,
+                f"{METHOD_NOT_ALLOWED_NOTE}{method}",
+                (ALLOW_POST_HEADER,),
+            )
+        return _scan(query, state)
     if method != METHOD_GET:
         return _plain(
             STATUS_METHOD_NOT_ALLOWED, f"{METHOD_NOT_ALLOWED_NOTE}{method}", (ALLOW_HEADER,)
         )
     if path == OVERVIEW_PATH:
-        return _page(overview(state.view, state.now))
+        return _page(overview(scan_status(state).view, state.now))
     if path == CANDIDATES_PATH:
-        return _candidates(query, state)
+        return _candidates(query, scan_status(state).view)
     if path.startswith(DETAIL_PREFIX):
-        return _detail(path, query, state)
+        return _detail(path, query, scan_status(state).view)
     if path == STYLESHEET_PATH:
         return _stylesheet(state)
     return _plain(STATUS_NOT_FOUND, f"{NOT_FOUND_NOTE}{path}")

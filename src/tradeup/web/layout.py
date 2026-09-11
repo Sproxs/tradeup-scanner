@@ -70,6 +70,14 @@ CANDIDATES_PATH = "/kandidaten"
 DETAIL_PREFIX = "/kandidat/"
 """Bildschirm 3 des Entwurfs (`isDetail`); dahinter steht der `index` des Kandidaten."""
 
+SCAN_PATH = "/scan"
+"""Der Start eines Scans (14d2, Entscheidung D8): kein Bildschirm, nur `POST`.
+
+Die Adresse steht hier, weil alle Pfade hier stehen - das Start-Formular der Seitenleiste
+zeigt darauf, und `webapp.py` routet danach. Ein `GET` darauf ist 405: ein Scan ist keine
+Adresse, die man besuchen kann.
+"""
+
 SORT_PARAM = "sort"
 """Name des Anfrageparameters der Sortierung (Entscheidung 1)."""
 
