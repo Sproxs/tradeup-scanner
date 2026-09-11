@@ -771,17 +771,17 @@ def test_step14b_sidebar_shows_a_dash_where_the_model_carries_nothing(state):
     assert "0,00 %" not in leaves
 
 
-def test_step14b_sidebar_form_does_not_submit_yet(state):
-    """Entscheidung 5: das Formular ist in 14b ohne Handler - der Knopf ist abgeschaltet."""
-    document = _parse(webapp.route("/", {}, state))
-    text = _body(webapp.route("/", {}, state))
-    assert "Scan starten" in text
-    buttons = document.by_tag("button")
-    assert buttons != []
-    assert all("disabled" in button.attrs for button in buttons)
-    for form in document.by_tag("form"):
-        assert form.get("action") in (None, "")
-        assert (form.get("method") or "get").lower() == "get"
+# `test_step14b_sidebar_form_does_not_submit_yet` zog mit Schritt 14d3 nach
+# `tests/test_step14d3_scananzeige.py` um. Die Zusicherung war der Zwischenstand von 14b ("does
+# not submit **yet**"): das Formular der Seitenleiste traegt weder `action` noch `method="post"`,
+# und jeder Knopf ist abgeschaltet. Entscheidung D10 des Teamleiters dreht genau das um - aus
+# dem abgeschalteten Knopf wird das Start-Formular. Der Ersatz steht in drei Stuecken und ist
+# schaerfer, nicht schwaecher: `test_step14d3_the_sidebar_button_became_a_form_to_the_scan_route`
+# (das Formular geht auf `/scan` und traegt `method="post"`),
+# `test_step14d3_no_form_of_the_page_leads_nowhere` (kein Formular fuehrt ins Leere - jedes ohne
+# `action` bleibt bei `GET`, jedes andere Ziel antwortet) und
+# `test_step14d3_without_a_holder_the_button_stays_off` (ohne eingerichteten Halter bleibt jeder
+# Knopf abgeschaltet - das Verhalten aus 14b, jetzt an seiner Bedingung festgemacht).
 
 
 def test_step14b_no_bankroll_warning_without_a_bankroll_in_the_model(state):

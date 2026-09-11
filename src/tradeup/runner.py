@@ -42,7 +42,10 @@ D5. Ein Fehler ist ein Zustand, kein stiller Abbruch: `ScanError` traegt Klasse 
     Seite). Nach einem gescheiterten Lauf ist ein neuer Start moeglich.
 D6. Der Fortschritt ist ein Schnappschuss der injizierten Quelle und wird nur waehrend eines
     Laufs erfragt. Er darf hinterherhinken: an ihm haengt keine Entscheidung, er wird nur
-    angezeigt. Ohne Quelle bleibt er unbekannt (`None`) - nie eine geratene 0.
+    angezeigt. Ohne Quelle bleibt er unbekannt (`None`) - nie eine geratene 0. Erweitert in
+    14d3 (Hinweis 1 des 14d2-Reviewers, Entscheidung des Teamleiters): auch eine Quelle, die
+    wirft, ergibt "kein Fortschritt" und nicht eine gefallene Seite - ihr Stapelverlauf geht
+    nach stderr, siehe `snapshot`.
 
 Signaturen
 ==========
@@ -225,6 +228,16 @@ class ScanRunner:
         wer fremden Code unter dem eigenen Schloss ruft, sperrt irgendwann den ganzen Halter.
         Dass der Wert dabei einen Wimpernschlag aelter sein kann als der Zustand, ist gewollt -
         er wird angezeigt, an ihm haengt keine Entscheidung.
+
+        Antwortet die Quelle nicht, ist das kein Grund, den Stand zu verlieren (D6, erweitert
+        in 14d3): ihr Fehlschlag wird zu "kein Fortschritt" - dem Geviertstrich auf der Seite -
+        und nicht zur Ausnahme, die jede Seite der Oberflaeche zu einem 500 machte. Waehrend
+        eines Laufs ruft **jede** Seite diesen Weg; eine kaputte Nebensache darf nicht die
+        ganze Oberflaeche hinunterziehen, und "wir wissen es nicht" ist eine gueltige Auskunft
+        (CLAUDE.md: pessimistisch bei Unsicherheit). Verschluckt wird der Fehlschlag dabei
+        nicht: er geht wie der Stapelverlauf eines gescheiterten Scans nach stderr (D5), wo
+        der Betreiber ihn sucht. Gefangen wird `Exception` und nicht `BaseException` -
+        `KeyboardInterrupt` und `SystemExit` gehoeren dem Prozess und nicht dieser Anzeige.
         """
         with self._lock:
             state = self._state
@@ -232,7 +245,11 @@ class ScanRunner:
             error = self._error
         progress = None
         if state == SCAN_RUNNING and self._progress is not None:
-            progress = self._progress()
+            try:
+                progress = self._progress()
+            except Exception:  # noqa: BLE001 - jeder Fehlschlag der Quelle ist "unbekannt" (D6)
+                traceback.print_exc()
+                progress = None
         return ScanStatus(
             state=state,
             view=view,

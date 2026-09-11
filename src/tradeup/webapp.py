@@ -1,8 +1,9 @@
-"""Schritt 14b/14c1/14c2/14d2 - `webapp.py`: Transport und Routing der Weboberflaeche.
+"""Schritt 14b/14c1/14c2/14d2/14d3 - `webapp.py`: Transport und Routing der Weboberflaeche.
 
 Spezifikation: docs/PLAN.md "Nutzerfluss" Schritte 1 und 5, 3.4, Anhang C (Bankroll-Warnung),
-`docs/TASKS.md` Zeilen 14b (Geruest), 14c1 (Umbau), 14c2 (Liste und Detail) und 14d2 (Halter
-und Routen) und der Entwurf `design/Tradeup Scanner.dc.html` mit `design/README.md`.
+`docs/TASKS.md` Zeilen 14b (Geruest), 14c1 (Umbau), 14c2 (Liste und Detail), 14d2 (Halter und
+Routen) und 14d3 (Anzeige des Laufs) und der Entwurf `design/Tradeup Scanner.dc.html` mit
+`design/README.md`.
 
 Was hier steht und was nicht (Schnitt aus 14c1)
 ===============================================
@@ -21,7 +22,11 @@ steht seit 14c1 im Paket `tradeup.web`:
 
 Seit 14d2 weiss es auch nicht mehr, wie ein Scan gehalten wird: der veraenderliche Zustand
 (laeuft einer, was kam beim letzten heraus) sitzt in `tradeup.runner`. `webapp.py` fragt ihn
-ueber `scan_status(state)` und startet ihn ueber `POST /scan` - mehr nicht.
+ueber `scan_status(state)` und startet ihn ueber `POST /scan` - mehr nicht. Seit 14d3 bekommt
+die Uebersicht diesen Zustand als Ganzes (`overview(status, now)`): sie zeigt nicht nur das
+Ergebnis, sondern auch, ob gerade einer laeuft, wie weit er ist und woran der letzte
+gescheitert ist. Die beiden anderen Bildschirme zeigen davon nichts und bekommen darum
+weiterhin nur `status.view`.
 
 `webapp.py` bleibt die oeffentliche Flaeche: `OVERVIEW_PATH`, `CANDIDATES_PATH`,
 `DETAIL_PREFIX`, `detail_path`, `SCAN_PATH`, `STYLESHEET_PATH` und `EMPTY_NOTE` werden von
@@ -121,6 +126,25 @@ J.  Zwei Ablehnungen, beide sichtbar statt still (Festlegung J des Gate-Tests): 
 E.  Was zu sehen ist, sagt `scan_status(state)` und nur sie: mit Halter der Halter, ohne
     Halter `AppState.view`. Beides zu mischen waere der halbe Stand, den D4 verbietet.
 
+Offener Befund aus 14d3 (Hinweis 2 des 14d2-Reviewers)
+======================================================
+
+`/kandidaten` und `/kandidat/<index>` zeigen den Fortschritt eines laufenden Scans nicht; sie
+brauchen nur `status.view`. Waehrend eines Laufs fragen sie die injizierte Fortschrittsquelle
+trotzdem mit, denn `snapshot()` holt sie, und `snapshot()` ist der einzige Leseweg des Halters
+(Festlegung C des 14d2-Gates). Beide Auswege sind zu: einen Parameter an `snapshot()` verbietet
+`test_step14d2_holder_work_progress_and_starter_have_the_agreed_shape` (die Signatur ist auf
+`["self"]` gepinnt, und ein Test wird nicht geaendert, um Code bequemer zu machen), einen
+zweiten Leseweg neben `snapshot()` verbietet der Teamleiter ausdruecklich. Ein `ScanStatus`,
+dessen `progress` "haben wir nicht gefragt" hiesse, waere ausserdem genau der halbe Stand aus
+D4: `None` heisst hier "unbekannt", und zwei Bedeutungen fuer einen Wert sind eine Falle.
+
+Was bleibt, ist darum eingegrenzt statt abgeschafft: die Quelle wird hoechstens einmal je
+Anfrage gerufen (jede Anfrage nimmt genau einen Zweig), nur waehrend eines Laufs (D6), und ihr
+Fehlschlag kann seit 14d3 keine Seite mehr umwerfen (`runner.snapshot`). Nach D6 ist sie das
+Lesen eines `int` - kein Seiteneffekt, keine Anfrage, kein Preis. Die saubere Loesung braucht
+eine Entscheidung ueber ein gepinntes Gate und steht darum beim Teamleiter, nicht hier.
+
 Warum das Zerlegen der Anfrage eine eigene reine Funktion ist (Befund F8 des Gate-Reviewers)
 ===========================================================================================
 
@@ -201,6 +225,7 @@ from tradeup.web.layout import (
     DEFAULT_SORT,
     DETAIL_PREFIX,
     EMPTY_NOTE,
+    METHOD_POST,
     OVERVIEW_PATH,
     SCAN_PATH,
     SORT_KEYS,
@@ -316,10 +341,13 @@ Unsicherheit).
 """
 
 METHOD_GET = "GET"
-"""Die Methode jedes Bildschirms; sie liest nur und loest nichts aus (Entscheidung D9)."""
+"""Die Methode jedes Bildschirms; sie liest nur und loest nichts aus (Entscheidung D9).
 
-METHOD_POST = "POST"
-"""Die Methode des einen Seiteneffekts: `POST /scan` startet einen Lauf (D8)."""
+`METHOD_POST` - die Methode des einen Seiteneffekts (D8) - steht seit 14d3 in
+`web.layout` und wird von hier weitergereicht: das Start-Formular der Uebersicht traegt sie
+als `method`, und eine Angabe, die Seite und Routing teilen, gehoert an einen Ort (dorthin,
+wo auch `SCAN_PATH` steht; `webapp` baut auf `web`, nicht umgekehrt).
+"""
 
 METHOD_HEAD = "HEAD"
 """RFC 9110: dieselbe Antwort wie `GET`, nur ohne Rumpf - das entscheidet der Transport."""
@@ -414,6 +442,10 @@ def scan_status(state: AppState) -> ScanStatus:
     Ohne Halter gibt es nichts zu starten und nichts, was laufen koennte: dann ist ein
     vorhandenes Ergebnis "fertig" und ein fehlendes "nichts gelaufen" - genau das Verhalten
     aus 14b, nur benannt.
+
+    Jede `GET`-Route der drei Bildschirme ruft diese Funktion genau einmal; was ein Bildschirm
+    davon zeigt, entscheidet er selbst. Dass die beiden Bildschirme aus 14c2 dabei den
+    Fortschritt mitfragen, ohne ihn zu zeigen, ist der offene Befund oben.
     """
     if state.runner is None:
         return ScanStatus(
@@ -567,7 +599,7 @@ def route(
             STATUS_METHOD_NOT_ALLOWED, f"{METHOD_NOT_ALLOWED_NOTE}{method}", (ALLOW_HEADER,)
         )
     if path == OVERVIEW_PATH:
-        return _page(overview(scan_status(state).view, state.now))
+        return _page(overview(scan_status(state), state.now))
     if path == CANDIDATES_PATH:
         return _candidates(query, scan_status(state).view)
     if path.startswith(DETAIL_PREFIX):

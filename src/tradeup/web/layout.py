@@ -78,6 +78,17 @@ zeigt darauf, und `webapp.py` routet danach. Ein `GET` darauf ist 405: ein Scan 
 Adresse, die man besuchen kann.
 """
 
+METHOD_POST = "POST"
+"""Die Methode, mit der ein Scan gestartet wird (14d2, D8; hier seit 14d3).
+
+Sie steht aus demselben Grund hier wie `SCAN_PATH`: das Start-Formular der Uebersicht traegt
+sie als `method`, und `webapp.py` routet und beantwortet danach (`ALLOW_POST_HEADER`).
+Schriebe `web/overview.py` das Wort selbst hin, staende dieselbe Angabe an zwei Orten - und
+`webapp` von dort zu holen waere ein Ringschluss (`webapp` baut auf `web`, nicht umgekehrt).
+`METHOD_GET` und `METHOD_HEAD` bleiben in `webapp.py`: sie sind reine Transportangaben, die
+keine Seite in die Hand nimmt.
+"""
+
 SORT_PARAM = "sort"
 """Name des Anfrageparameters der Sortierung (Entscheidung 1)."""
 

@@ -54,6 +54,7 @@ Signaturen
     json_payload(view) -> dict: das Dokument von `cli --json` (Entscheidung 4)
     euro(cent) -> str; signed_euro(cent) -> str; percent(value) -> str
     fraction_text(value) -> str; dash(value) -> str; age_text(minutes) -> str
+    budget_text(used, limit) -> str: "<verbraucht> / <Nenner>" (3.4; oeffentlich seit 14d3)
     ScanView, CandidateView, InputView, OutcomeView, SkippedView (frozen dataclasses)
     EM_DASH, FLOAT_UNKNOWN, PAPER_TRADING_NOTE: str
     PRICE_AGE_NOTICE, PRICE_AGE_WARN: str - die zwei Stufen des Preisalters (N2)
@@ -440,11 +441,16 @@ def _price_age_text(minutes: int | None) -> str:
     return EM_DASH if minutes is None else f"{age_text(minutes)}{_AGE_SEPARATOR}{_AGE_NOTE}"
 
 
-def _budget_text(used: int, limit: int | None) -> str:
+def budget_text(used: int, limit: int | None) -> str:
     """"<verbraucht> / <Nenner>" (3.4, Entwurf "184 / 600"); ohne Nenner der Geviertstrich.
 
     Der Zaehler bleibt auch dann sichtbar: verbraucht wurde, was verbraucht wurde - unbekannt
     ist allein, wogegen es zaehlt. Eine eingesetzte 600 waere geschaetzt (CLAUDE.md).
+
+    Oeffentlich seit 14d3 (Festlegung F): waehrend eines Laufs zeigt die Uebersicht den
+    Verbrauch des laufenden Scans, und sie soll ihn in derselben Schreibweise zeigen wie das
+    fertige Modell in `requests_budget_text`. Zwei Schreibweisen fuer denselben Wert waeren
+    eine Falle, und `web/` setzt keine Zahl selbst zusammen (Entscheidung 8 zu 14b).
     """
     return f"{used}{_BUDGET_SEPARATOR}{dash(limit)}"
 
@@ -865,7 +871,7 @@ def build(
         requests_used_text=str(scan.build.requests_used),
         requests_limit=scan.build.requests_limit,
         requests_limit_text=dash(scan.build.requests_limit),
-        requests_budget_text=_budget_text(
+        requests_budget_text=budget_text(
             scan.build.requests_used, scan.build.requests_limit
         ),
     )
