@@ -42,6 +42,11 @@ Aenderungsprotokoll v7.1 #23 (zu 3.1/1.3/1.2): "`strItemName` akzeptiert nur die
     market_groups:    market_hash_name, group_id, bucket_id, recorded_at
     asset_properties: name, property_id, recorded_at
 
+docs/TASKS.md Zeile 14d4 (Nutzerfluss 5): "Das Ergebnis des letzten Scans ueberlebt den
+Neustart des Servers." Dafuer kommt eine Tabelle dazu, die nicht aus 1.2 stammt:
+
+    last_scan:        id (genau eine Zeile), version, body
+
 Dieses Modul ist die Speicherschicht und rechnet nicht. Es braucht keine Stellschraube aus
 params.yaml und hat deshalb kein `_params()` (anders als fees/wear/rules/valuation): die
 Aufzaehlungen `currency in {S,E}`, `way in {A,B1,B2}` und die beiden `purpose`-Mengen sind
@@ -92,6 +97,10 @@ Signaturen:
     get_cached(conn, endpoint, key) -> tuple[str, str] | None    # (fetched_at, body)
         Beides Upserts; der Antworttext wird unveraendert gespeichert. Die TTL-Pruefung
         gehoert nicht hierher (diese Schicht rechnet nicht), sondern in den Client.
+
+    put_last_scan(conn, version, body) -> None         # ersetzt den einen Stand (14d4)
+    get_last_scan(conn) -> tuple[str, str] | None      # (version, body); kein Stand -> None
+        Wie `api_cache` ohne Blick in den Rumpf; das Format gehoert `scanstore`.
 
     set_market_group(conn, market_hash_name, group_id, bucket_id, recorded_at) -> None
     get_market_group(conn, market_hash_name) -> tuple[str, str | None] | None   # v7.1 #23
@@ -144,6 +153,14 @@ Entscheidungen, die der Plan offen laesst (pessimistisch, CLAUDE.md):
    nur Beleg), `property_id` ist eine Steam-Id: `int` und positiv, im Schema zusaetzlich per
    CHECK. Beide Tabellen haben kein `recorded_at`-Verfallsdatum; wer neu ermittelt,
    ueberschreibt die Zeile (Upsert).
+
+10. `last_scan` (14d4) ist wie `api_cache` Beiwerk und ohne Dataclass: `version` und `body`
+    sind Text, der Rumpf wird hier nie geparst. Die Tabelle haelt genau eine Zeile - "Letzter
+    Scan" ist Einzahl, ein neuer Stand ersetzt den alten, es sammelt sich kein Verlauf an
+    (sonst muesste jemand entscheiden, welcher Eintrag "der letzte" ist). Das Schema haelt die
+    Regel per `CHECK (id = 1)`, das Schreiben per Upsert auf denselben Schluessel. Dass `db`
+    die `ScanView` nicht kennt, ist Absicht: `viewmodel` importiert `db`, der umgekehrte Weg
+    waere ein Ringschluss.
 
 `fx_rates` hat im Plan keinen Schluessel; es bekommt ein `id` als Autoincrement, damit
 `get_fx_rate` einen Schluessel hat (dokumentierte Ergaenzung). `listings` hat kein `id`, der
@@ -251,6 +268,12 @@ CREATE TABLE IF NOT EXISTS api_cache (
     fetched_at TEXT NOT NULL,
     body       TEXT NOT NULL,
     PRIMARY KEY (endpoint, key)
+);
+
+CREATE TABLE IF NOT EXISTS last_scan (
+    id      INTEGER PRIMARY KEY CHECK (id = 1),
+    version TEXT    NOT NULL,
+    body    TEXT    NOT NULL
 );
 """
 """Schema aus 1.2, 1.3 und v7.1 #20/#21/#23; die Wertemengen des Plans stehen hier als CHECK.
@@ -958,3 +981,46 @@ def get_cached(conn: sqlite3.Connection, endpoint: str, key: str) -> tuple[str, 
         (endpoint, key),
     )
     return None if row is None else (str(row["fetched_at"]), str(row["body"]))
+
+
+# --- last_scan (Schritt 14d4) -------------------------------------------------------------------
+
+_LAST_SCAN_ROW_ID = 1
+"""Der Schluessel der einen Zeile: "Letzter Scan" ist Einzahl (Entscheidung 10).
+
+Dieselbe Zahl steht als `CHECK (id = 1)` im Schema - dort haelt die Datenbank die Regel auch
+gegen einen Schreiber, der nicht durch `put_last_scan` geht.
+"""
+
+
+def put_last_scan(conn: sqlite3.Connection, version: str, body: str) -> None:
+    """Den gespeicherten Scan ersetzen (genau eine Zeile) und festschreiben.
+
+    Wie bei `api_cache` wird der Rumpf unveraendert abgelegt und hier nie geparst; sein Format
+    gehoert `scanstore` (Entscheidung 10). Die Version steht als eigene Spalte daneben, damit
+    ein fremdes Format erkannt wird, ohne den Rumpf zu lesen.
+    """
+    _check_str(version, "version")
+    _check_str(body, "body")
+    conn.execute(
+        """
+        INSERT INTO last_scan (id, version, body) VALUES (?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+            version = excluded.version,
+            body = excluded.body
+        """,
+        (_LAST_SCAN_ROW_ID, version, body),
+    )
+    conn.commit()
+
+
+def get_last_scan(conn: sqlite3.Connection) -> tuple[str, str] | None:
+    """`(version, body)` oder `None`, wenn noch kein Scan gespeichert ist.
+
+    Ob die Version zu diesem Programm passt, entscheidet `scanstore`: diese Schicht kennt das
+    Format nicht und darf es deshalb auch nicht beurteilen.
+    """
+    row = _fetch_one(
+        conn, "SELECT version, body FROM last_scan WHERE id = ?", (_LAST_SCAN_ROW_ID,)
+    )
+    return None if row is None else (str(row["version"]), str(row["body"]))
