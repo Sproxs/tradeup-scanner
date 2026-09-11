@@ -57,6 +57,8 @@ Signaturen
         starter:  Callable[[Callable[[], None]], None]       - fuehrt die Arbeit aus
     ScanRunner.start() -> bool        `True`, wenn dieser Aufruf den Lauf ausgeloest hat
     ScanRunner.snapshot() -> ScanStatus   der einzige Leseweg
+    ScanRunner.restore(view) -> bool  ein gespeicherter Stand als Anfangsbild (14d5 E8);
+                                      `True`, wenn er uebernommen wurde
     thread_starter(job) -> None       die Vorbelegung: ein Daemon-Faden auf `job`
     ScanStatus(state, view, progress, error, can_start), ScanProgress(used, limit),
     ScanError(kind, message): frozen dataclasses
@@ -257,6 +259,31 @@ class ScanRunner:
             error=error,
             can_start=state != SCAN_RUNNING,
         )
+
+    def restore(self, view: object) -> bool:
+        """Einen gespeicherten Stand als Anfangsbild uebernehmen (14d5 E8); `True`, wenn er zaehlt.
+
+        Gedacht fuer den Serverstart: der letzte Scan aus `scanstore` soll zu sehen sein, bevor
+        in diesem Prozess einer gelaufen ist. Uebernommen wird er nur aus "nichts gelaufen"
+        heraus, und mehr als "fertig" kann er nicht ausloesen:
+
+        *   D2 (kein Weg zurueck): der Zustand geht von `SCAN_IDLE` nach `SCAN_DONE`, nie
+            umgekehrt und nie an einem laufenden Scan vorbei.
+        *   D4 (nie ein halber Stand als ganzer): ein geladener Stand ist per Definition aelter
+            als alles, was dieser Prozess selbst erarbeitet hat - er ersetzt darum weder ein
+            Ergebnis noch einen Fehlschlag dieses Prozesses. `False` sagt dem Aufrufer, dass
+            der Stand nicht genommen wurde; verworfen wird dabei nichts ausser dem Angebot.
+
+        Der Halter schaut in `view` nicht hinein (wie bei `work`): was daraus eine Seite wird,
+        weiss `tradeup.web`.
+        """
+        with self._lock:
+            if self._state != SCAN_IDLE:
+                return False
+            self._view = view
+            self._error = None
+            self._state = SCAN_DONE
+            return True
 
     def _run(self) -> None:
         """Die Arbeit ausfuehren und ihren Ausgang zum Zustand machen (D4, D5).

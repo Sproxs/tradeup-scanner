@@ -41,9 +41,13 @@ Umfang und Ausschluesse
 
 Das Modul rechnet nichts nach: es liest Argumente, verdrahtet `schema`, `db`,
 `steam_client`, `steam_listings` und `pipeline` und schreibt das Ergebnis. Es stellt selbst
-keine Netzanfrage (kein Import von `urllib`, `http`, `socket`) und ruft kein `print`: alles
-geht nach `out`/`err` (Entscheidung 10). Geld ist Cent als `int`, Wahrscheinlichkeiten und
-Quoten sind `Fraction`, Floats bleiben Originaltext (CLAUDE.md). Jede Vorbelegung kommt aus
+keine Netzanfrage und ruft kein `print`: alles geht nach `out`/`err` (Entscheidung 10). Das
+eine Socket des Programms gehoert `webapp.serve` (14b Entscheidung 1). Seit `cli` in 14d5
+`webapp` importiert, haengen `http.server` und `urllib.parse` mittelbar mit drin; der frueher
+hier stehende Satz "kein Import von `urllib`, `http`, `socket`" versprach darum mehr, als
+`test_step13b_module_writes_only_to_the_given_streams` haelt - der prueft die **direkten**
+Importe. Geld ist Cent als `int`, Wahrscheinlichkeiten und Quoten sind `Fraction`, Floats
+bleiben Originaltext (CLAUDE.md). Jede Vorbelegung kommt aus
 params.yaml; die einzigen Zahlen im Code sind die Exit-Codes 0-3 (Festlegung H) und die
 strukturelle 1 (erster Input-Slot, erster Kandidat, eine Minute).
 
@@ -52,6 +56,13 @@ Signaturen
 
     Deps(schema_path=None, db_path=None, transport=None, query_transport=None)
     main(argv, *, out, err, now=None, deps=None) -> int
+    ScanJob(schema, collection_ids, request, db_path, deps): ein zusammengebauter Scan
+    build_job(args, *, err, deps) -> ScanJob: der eine Zusammenbau (14d5 E1)
+    ScanWork(job, clock, err): `__call__() -> viewmodel.ScanView` ist die Arbeit des Halters,
+        `progress() -> runner.ScanProgress | None` seine Fortschrittsquelle
+    _run_job(job, now, *, on_budget=None, on_view=None) -> viewmodel.ScanView: ein Lauf mit
+        seiner eigenen Verbindung
+    _serve(args, *, out, err, clock, deps) -> int: der Einstiegspunkt der Weboberflaeche
     _console_main() -> int: Einstieg des Prozesses (`python -m tradeup.cli`, Skript
         `tradeup` aus pyproject `[project.scripts]`); verdrahtet nur `sys.argv`,
         `sys.stdout` und `sys.stderr` mit `main` und reicht den Exit-Code durch.
@@ -187,6 +198,40 @@ Leser nimmt ohnehin `--json` - dort steht `price_age_min`, und mit `price_age_no
 `price_age_warn_min` aus params.yaml ist die Stufe daraus abzuleiten. Die Textausgabe hat
 keine Metadaten und bekommt fuer die Stufe auch keine.
 
+Der eine Zusammenbau und der Server (seit Schritt 14d5)
+=======================================================
+
+`scan` und `serve` bauen denselben Scan, und zwar an derselben Stelle: `build_job` prueft die
+Eingaben aus Nutzerfluss 1, liest den Snapshot, schreibt die Bankroll-Warnung (Anhang C) und
+gibt einen `ScanJob`; `_run_job` fuehrt ihn genau einmal aus. Zwei Zusammenbauten liefen
+irgendwann auseinander, und dann waere nicht mehr zu sagen, was ein Scan ist (14d5 E1). Dass
+der Umbau am Verhalten von `scan` nichts geaendert hat, steht in `tests/test_step13b_cli.py`
+und in der Golden-Fixture `tests/fixtures/step14c5_cli_text_ohne_stufe.json`: beide sind dabei
+unveraendert geblieben.
+
+`serve` haengt denselben `ScanJob` als `ScanWork` an den Halter aus `runner.py`, laedt vor dem
+Start den letzten Scan (`scanstore.load`) und legt nach jedem fertigen Lauf den neuen ab
+(`scanstore.save`). Scheitert das Speichern, bleibt der Lauf fertig: das Ergebnis liegt im
+Halter und ist gut, nur seine Ablage misslang - der Fehlschlag geht laut nach `err` und
+verwirft nichts. Jeder Lauf bekommt ein frisches Budget (3.4: das Budget gilt je Scan) und
+oeffnet seine eigene Verbindung: `sqlite3` prueft die Fadenzugehoerigkeit, und der Scan laeuft
+in einem anderen Faden als der Start und als jede Anfrage (14d5 E4). Eine Anfrage fasst gar
+keine Verbindung an - gerendert wird das fertige Anzeigemodell aus dem Halter.
+
+Die Bankroll-Warnung (Anhang C) haengt am Zusammenbau und erscheint darum auch beim
+Serverstart auf `err`. Dass dieselbe Warnung spaeter zusaetzlich auf der Seite steht (Schritt
+14e, Eingabemaske), ist keine Doppelung aus Versehen: die Zeile auf `err` gilt dem Betreiber,
+der den Server mit `--bankroll` startet, die Zeile auf der Seite dem Nutzer, der die Maske
+ausfuellt.
+
+`--db :memory:` lehnt `serve` ab (Exit 2, `MEMORY_DB_REFUSED`). Der Server lebt vom
+Ueberdauern: eine Datenbank im Arbeitsspeicher stirbt mit ihrer Verbindung, also bekaeme jeder
+Lauf eine eigene leere Datenbank - kein Cache ueber Laeufe hinweg, und der letzte Scan waere
+nach jedem Lauf wieder weg. Ein Modus, der richtig aussieht und alles vergisst, ist schlimmer
+als eine Nachfrage. Eine eigene Vorbelegung fuer `serve` gibt es deshalb nicht: einen
+Dateipfad zu erfinden hiesse raten. Das Argument `--db` selbst bleibt das von `scan`, mit
+derselben Vorbelegung - geprueft wird es nur zusaetzlich.
+
 Beruehrte Annahmen aus Anhang A: A1 (5er-Pfad nur Paper-Trading - deshalb `--gold`
 standardmaessig aus und der Hinweis je Gold-Kandidat), A6 (`r` bleibt der pessimistische
 Platzhalter aus params, den `pipeline` setzt), A7/A9 mittelbar ueber die Preise des Scans.
@@ -197,13 +242,27 @@ import argparse
 import json as json_lib
 import sqlite3
 import sys
+import threading
+import traceback
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from fractions import Fraction
 from typing import Any, TextIO
 
-from tradeup import db, params, pipeline, search, steam_client, steam_listings, viewmodel, wear
+from tradeup import (
+    db,
+    params,
+    pipeline,
+    runner,
+    scanstore,
+    search,
+    steam_client,
+    steam_listings,
+    viewmodel,
+    wear,
+    webapp,
+)
 from tradeup import schema as schema_pkg
 
 EXIT_OK = 0
@@ -226,6 +285,17 @@ MEMORY_DB = ":memory:"
 
 COMMAND_SCAN = "scan"
 """Unterbefehl der Suche (Entscheidung 3)."""
+
+COMMAND_SERVE = "serve"
+"""Unterbefehl der Weboberflaeche (14d5): derselbe Scan, nur im Browser statt auf der Konsole."""
+
+MEMORY_DB_REFUSED = (
+    f"{COMMAND_SERVE}: --db {MEMORY_DB} haelt nichts fest. Eine Datenbank im Arbeitsspeicher "
+    "stirbt mit ihrer Verbindung: jeder Lauf faende eine eigene leere Datenbank vor (kein "
+    "Cache ueber Laeufe hinweg), und der letzte Scan waere nach jedem Lauf wieder weg. Der "
+    "Server lebt vom Ueberdauern - bitte einen Dateipfad angeben."
+)
+"""Warum `serve` `:memory:` ablehnt (Exit 2); geraten wird kein Pfad an seiner Stelle."""
 
 COMMAND_NAMEID = "nameid"
 """Unterbefehl der `item_nameid`-Pflege (Entscheidung 3, v7.1 #20)."""
@@ -307,55 +377,76 @@ class _Parser(argparse.ArgumentParser):
         """Nichts direkt schreiben: die Stroeme kennt nur `main` (Entscheidung 10)."""
 
 
-def _build_parser(p: dict[str, Any]) -> _Parser:
-    """Argumente aus Nutzerfluss Schritt 1; jede Vorbelegung aus params (Entscheidung 4)."""
-    parser = _Parser(prog="tradeup", description="CS2 Trade-up Scanner (docs/PLAN.md)")
-    commands = parser.add_subparsers(
-        dest="command", required=True, metavar=f"{{{COMMAND_SCAN},{COMMAND_NAMEID}}}"
-    )
+def _add_scan_arguments(parser: _Parser, p: dict[str, Any]) -> None:
+    """Die Eingaben aus Nutzerfluss Schritt 1; jede Vorbelegung aus params (Entscheidung 4).
 
-    scan = commands.add_parser(COMMAND_SCAN, help="Nutzerfluss 1-5: suchen und anzeigen")
-    scan.add_argument("--schema", required=True, help="Snapshot der statischen Daten (1.1)")
-    scan.add_argument("--db", default=MEMORY_DB, help="SQLite-Datei (1.2/1.3)")
-    scan.add_argument(
+    `scan` und `serve` fragen dasselbe ab (14d5 E1): wer den Scan ueber den Browser startet,
+    gibt nichts anderes an als auf der Konsole. Zwei Argumentlisten liefen auseinander, und
+    dann waere `--c-max` auf zwei Wegen zweierlei.
+    """
+    parser.add_argument("--schema", required=True, help="Snapshot der statischen Daten (1.1)")
+    parser.add_argument("--db", default=MEMORY_DB, help="SQLite-Datei (1.2/1.3)")
+    parser.add_argument(
         "--collection",
         action="append",
         required=True,
         help="Collection-Id des Universums (3.4); mehrfach angebbar",
     )
-    scan.add_argument(
+    parser.add_argument(
         "--c-max",
         dest="c_max",
         type=int,
         default=int(p["c_max_default"]),
         help="C_max je Contract in Cent (Nutzerfluss 1)",
     )
-    scan.add_argument(
+    parser.add_argument(
         "--hitrate-min",
         dest="hitrate_min",
         default=str(p["hitrate_min_default"]),
         help='HR_min als Bruch "1/2" oder Dezimal "0.5" (Nutzerfluss 1)',
     )
-    scan.add_argument(
+    parser.add_argument(
         "--wear",
         action="append",
         choices=tuple(wear.ORDER),
         help="Ziel-Wear (3.3); mehrfach angebbar, Vorbelegung `target_wears`",
     )
-    scan.add_argument(
+    parser.add_argument(
         "--gold",
         action=argparse.BooleanOptionalAction,
         default=False,
         help="5er-Gold-Pfad einbeziehen (A1: nur Paper-Trading)",
     )
-    scan.add_argument(
+    parser.add_argument(
         "--bankroll",
         type=int,
         default=None,
         help="Bankroll in Cent, nur fuer die Warnung (Anhang C)",
     )
+
+
+def _build_parser(p: dict[str, Any]) -> _Parser:
+    """Argumente aus Nutzerfluss Schritt 1; jede Vorbelegung aus params (Entscheidung 4)."""
+    parser = _Parser(prog="tradeup", description="CS2 Trade-up Scanner (docs/PLAN.md)")
+    commands = parser.add_subparsers(
+        dest="command",
+        required=True,
+        metavar=f"{{{COMMAND_SCAN},{COMMAND_SERVE},{COMMAND_NAMEID}}}",
+    )
+
+    scan = commands.add_parser(COMMAND_SCAN, help="Nutzerfluss 1-5: suchen und anzeigen")
+    _add_scan_arguments(scan, p)
     scan.add_argument(
         "--json", dest="as_json", action="store_true", help="Ausgabe als JSON statt als Text"
+    )
+
+    serve = commands.add_parser(COMMAND_SERVE, help="Nutzerfluss 1-5 im Browser (14d5)")
+    _add_scan_arguments(serve, p)
+    serve.add_argument(
+        "--host", default=str(p["web_host"]), help="Adresse der Weboberflaeche (`web_host`)"
+    )
+    serve.add_argument(
+        "--port", type=int, default=int(p["web_port"]), help="Port der Weboberflaeche (`web_port`)"
     )
 
     nameid = commands.add_parser(COMMAND_NAMEID, help="item_nameid pflegen (v7.1 #20)")
@@ -436,6 +527,11 @@ def _load_schema(path: str) -> schema_pkg.Schema:
         raise schema_pkg.SchemaError(f"{path}: Snapshot ist kein lesbares JSON: {error}") from error
 
 
+def _db_path(args: argparse.Namespace, deps: Deps) -> str:
+    """Der wirksame Pfad der Datenbank: `--db`, sofern `deps` ihn nicht ersetzt (Entscheidung 2)."""
+    return args.db if deps.db_path is None else deps.db_path
+
+
 def _connect(path: str) -> sqlite3.Connection:
     """DB oeffnen; ein unerreichbarer Pfad aus `--db` ist ein Nutzerfehler (Exit 2)."""
     try:
@@ -477,6 +573,182 @@ def _clients(conn: Any, now: datetime, deps: Deps) -> pipeline.Clients:
         ),
         budget=budget,
     )
+
+
+# --- Der eine Zusammenbau und der eine Lauf (14d5 E1 bis E4) -----------------------------------
+
+@dataclass(frozen=True)
+class ScanJob:
+    """Ein zusammengebauter Scan: alles, was ein Lauf braucht, und nichts, was ihn ausfuehrt.
+
+    Der Auftrag ist unveraenderlich und haelt keine Verbindung: dieselbe Beschreibung laesst
+    sich beliebig oft ausfuehren (der Server tut genau das), und jeder Lauf oeffnet seine
+    eigene Verbindung zu `db_path` (14d5 E4). `deps` reist mit, weil erst der Lauf die
+    Transporte baut - nie beim Zusammenbau und nie beim Import.
+    """
+
+    schema: schema_pkg.Schema
+    collection_ids: tuple[str, ...]
+    request: search.SearchRequest
+    db_path: str
+    deps: Deps
+
+
+def build_job(args: argparse.Namespace, *, err: TextIO, deps: Deps) -> ScanJob:
+    """Nutzerfluss Schritt 1: Eingaben pruefen, Snapshot lesen, Anfrage bauen (14d5 E1).
+
+    Der eine Ort, an dem aus Argumenten ein Scan wird - `scan` und `serve` gehen beide hier
+    durch. Ein zweiter Zusammenbau waere eine zweite Wahrheit darueber, was ein Scan ist.
+
+    Die Reihenfolge ist die von 13b und bleibt es: erst die Zahlen (Exit 2, ohne dass eine
+    Datei angefasst wird), dann die Bankroll-Warnung (Anhang C: Hinweis, keine Sperre), dann
+    der Snapshot. Die Datenbank wird hier **nicht** geoeffnet: sie gehoert dem Lauf.
+    """
+    p = _params()
+    c_max_cent = _positive_cent(args.c_max, "--c-max")
+    hitrate_min = _fraction(args.hitrate_min, "--hitrate-min")
+    wears = _target_wears(args.wear, p)
+    _warn_bankroll(args.bankroll, c_max_cent, p, err)
+    loaded = _load_schema(args.schema if deps.schema_path is None else deps.schema_path)
+    return ScanJob(
+        schema=loaded,
+        collection_ids=tuple(args.collection),
+        request=search.SearchRequest(
+            c_max_cent=c_max_cent,
+            hitrate_min=hitrate_min,
+            target_wears=wears,
+            include_gold=args.gold,
+        ),
+        db_path=_db_path(args, deps),
+        deps=deps,
+    )
+
+
+_job = build_job
+"""Der Name, unter dem die Aufrufstellen den Zusammenbau erreichen (14d5 E1).
+
+Beide Unterbefehle rufen `_job(...)` und nicht `build_job(...)`, damit **eine** Stelle
+auszutauschen genuegt, wenn ein Test den Zusammenbau beobachten will
+(`test_step14d5_scan_and_serve_build_the_same_job`). Es ist dasselbe Objekt: `build_job` ist
+der Name nach aussen, `_job` der Weg dorthin.
+"""
+
+
+def _run_job(
+    job: ScanJob,
+    now: datetime,
+    *,
+    on_budget: Callable[[steam_client.RequestBudget], None] | None = None,
+    on_view: Callable[[sqlite3.Connection, viewmodel.ScanView], None] | None = None,
+) -> viewmodel.ScanView:
+    """Nutzerfluss 2-5: ein Lauf des Auftrags, mit seiner eigenen Verbindung (14d5 E4).
+
+    Die Verbindung wird hier geoeffnet und hier geschlossen; sie wandert nie in einen anderen
+    Faden (`sqlite3` prueft das, und `db.connect` schaltet die Pruefung nicht ab). Das Budget
+    entsteht in `_clients` und damit je Lauf frisch (3.4: das Budget gilt je Scan) -
+    `on_budget` reicht es weiter, solange der Lauf noch unterwegs ist, damit ein Zuschauer den
+    Fortschritt dieses Laufs sehen kann. `on_view` bekommt das fertige Modell, **bevor** die
+    Verbindung zugeht: wer es ablegen will, braucht sie dafuer.
+    """
+    conn = _connect(job.db_path)
+    try:
+        clients = _clients(conn, now, job.deps)
+        if on_budget is not None:
+            on_budget(clients.budget)
+        try:
+            scan = pipeline.run_scan(job.schema, job.collection_ids, job.request, clients, now)
+        except pipeline.UniverseTooLarge:
+            raise
+        except ValueError as error:
+            raise _UsageError(str(error)) from error
+        view = viewmodel.build(scan, job.request, now, conn)
+        if on_view is not None:
+            on_view(conn, view)
+        return view
+    finally:
+        conn.close()
+
+
+class ScanWork:
+    """Die Arbeit des Halters (`runner.ScanRunner`) und seine Fortschrittsquelle (14d5 E2, E3).
+
+    Ein Aufruf ist ein Lauf des Auftrags: frisches Budget, eigene Verbindung, und am Ende der
+    Stand im Speicher (`scanstore.save`). Gescheitert ist ein Lauf nur, wenn der Scan selbst
+    scheitert - eine misslungene Ablage verwirft nichts, sie geht laut nach `err` (E3).
+    """
+
+    def __init__(self, job: ScanJob, clock: Callable[[], datetime], err: TextIO) -> None:
+        self._job = job
+        self._clock = clock
+        self._err = err
+        self._lock = threading.Lock()
+        self._budget: steam_client.RequestBudget | None = None
+
+    def __call__(self) -> viewmodel.ScanView:
+        """Ein Lauf; sein Ergebnis geht an den Halter und in den Speicher (E3).
+
+        Das Budget wird am Anfang **und** im `finally` am Ende geloescht: die Quelle zeigt auf
+        das Budget des laufenden Laufs (E2), und zwischen zwei Laeufen laeuft keiner. Ohne das
+        `finally` stuende dort noch das Budget des vorigen Laufs, und dass das heute niemandem
+        auffaellt, laege allein daran, dass `runner` den Fortschritt nur bei `SCAN_RUNNING`
+        abfragt - eine Eigenschaft eines **anderen** Moduls (14d5 Nacharbeit F2).
+        """
+        self._set_budget(None)
+        try:
+            return _run_job(
+                self._job, self._clock(), on_budget=self._set_budget, on_view=self._store
+            )
+        finally:
+            self._set_budget(None)
+
+    def progress(self) -> runner.ScanProgress | None:
+        """Der Verbrauch des laufenden Laufs gegen seinen Nenner; ohne Lauf unbekannt (D6).
+
+        Vor dem ersten Lauf, zwischen zwei Laeufen und in der Spanne, bevor ein Lauf sein
+        Budget hat, ist die Antwort `None` - "wir wissen es nicht" und nie eine geratene 0
+        (CLAUDE.md).
+        """
+        with self._lock:
+            budget = self._budget
+        if budget is None:
+            return None
+        return runner.ScanProgress(used=budget.limit - budget.remaining, limit=budget.limit)
+
+    def _set_budget(self, budget: steam_client.RequestBudget | None) -> None:
+        """Das Budget des laufenden Laufs merken; `None` heisst "gerade keines" (E2).
+
+        Geschrieben wird im Scanfaden, gelesen im Anfragefaden - darum das Schloss, aus
+        demselben Grund wie in `runner.py` (D1). Es schuetzt einen Schnappschuss fuer die
+        Anzeige: der darf hinterherhinken, an ihm haengt keine Entscheidung, und das Lesen
+        eines `int` ist unter CPython ohnehin unteilbar. Ohne echten Faden laesst sich diese
+        Stelle nicht pruefen; die Tests dieses Schritts starten keinen (E7), und eine
+        unpruefbare Stelle, die als solche dasteht, ist besser als eine, die sich pruefbar
+        anfuehlt.
+        """
+        with self._lock:
+            self._budget = budget
+
+    def _store(self, conn: sqlite3.Connection, view: viewmodel.ScanView) -> None:
+        """Den fertigen Lauf ablegen (E3); ein Fehlschlag geht nach `err` und verwirft nichts.
+
+        Das Ergebnis ist gut - nur seine Ablage misslang. Ein Ausnahmefall beim Speichern darf
+        einen fertigen Lauf nicht nachtraeglich zu einem gescheiterten machen; verschluckt wird
+        er trotzdem nicht, sondern steht mit Stapelverlauf da, wo der Betreiber ihn sucht (wie
+        in 14d2/14d3/14d4). Gefangen wird `Exception` und nicht `BaseException`:
+        `KeyboardInterrupt` und `SystemExit` gehoeren dem Prozess.
+        """
+        try:
+            scanstore.save(conn, view)
+        except Exception:  # noqa: BLE001 - die Ablage misslang, der Lauf ist trotzdem fertig
+            traceback.print_exc(file=self._err)
+
+
+_ScanWork = ScanWork
+"""Dasselbe Objekt unter dem Namen, unter dem der Gate-Test von 14d5 die Arbeit anfasst.
+
+`_serve` nimmt `ScanWork`: der oeffentliche Name ist der richtige, denn die Arbeit ist die
+Schnittstelle zwischen Zusammenbau und Halter (E1) und kein Innenleben.
+"""
 
 
 # --- Anzeige (Nutzerfluss Schritt 5) ------------------------------------------------------------
@@ -581,41 +853,56 @@ def _write_json(out: TextIO, view: viewmodel.ScanView) -> None:
 # --- Unterbefehle -------------------------------------------------------------------------------
 
 def _scan(args: argparse.Namespace, *, out: TextIO, err: TextIO, now: datetime, deps: Deps) -> int:
-    """Nutzerfluss 1-5: Eingaben pruefen, Universum scannen (13a), Ergebnis anzeigen."""
-    p = _params()
-    c_max_cent = _positive_cent(args.c_max, "--c-max")
-    hitrate_min = _fraction(args.hitrate_min, "--hitrate-min")
-    wears = _target_wears(args.wear, p)
-    _warn_bankroll(args.bankroll, c_max_cent, p, err)
-    loaded = _load_schema(args.schema if deps.schema_path is None else deps.schema_path)
-    conn = _connect(args.db if deps.db_path is None else deps.db_path)
+    """Nutzerfluss 1-5: Eingaben pruefen (E1), Universum scannen (13a), Ergebnis anzeigen."""
+    view = _run_job(_job(args, err=err, deps=deps), now)
+    if args.as_json:
+        _write_json(out, view)
+    else:
+        _write_text(out, view)
+    return EXIT_OK if view.candidates else EXIT_NO_CANDIDATE
+
+
+def _serve(
+    args: argparse.Namespace, *, out: TextIO, err: TextIO, clock: Callable[[], datetime], deps: Deps
+) -> int:
+    """Der Einstiegspunkt der Weboberflaeche: derselbe Scan, nur im Browser (14d5).
+
+    Gebaut wird der Auftrag an derselben Stelle wie fuer `scan` (E1), gehalten wird er von
+    `runner.ScanRunner`, gestartet wird er hier von niemandem: einen Lauf loest der Nutzer mit
+    `POST /scan` aus. Vor dem Server wird der letzte Scan geladen und - wenn es einen gibt -
+    als Anfangsbild in den Halter gelegt (`restore`, E8); der Rueckgabewert kann hier nur
+    `True` sein, denn der Halter ist eben erst entstanden und hat noch nichts gesehen.
+
+    Die Verbindung des Ladens gehoert dem Startfaden und wird geschlossen, bevor der Server
+    laeuft (E4): sie darf weder in einen Scanfaden noch in einen Anfragefaden geraten.
+
+    `--db :memory:` wird abgelehnt, bevor eine Datei angefasst wird (Exit 2,
+    `MEMORY_DB_REFUSED`) - dieselbe Reihenfolge wie in `build_job`: erst die Argumente, dann
+    der Snapshot. Ein Server im Arbeitsspeicher haelt nichts fest; der Grund steht in der
+    Meldung.
+
+    `out` bleibt leer. Was der Server zu sagen hat, sagt er auf seinen Seiten; eine Zeile auf
+    der Konsole waere die zweite, schlechtere Anzeige desselben Standes.
+    """
+    if _db_path(args, deps) == MEMORY_DB:
+        raise _UsageError(MEMORY_DB_REFUSED)
+    job = _job(args, err=err, deps=deps)
+    work = ScanWork(job, clock, err)
+    holder = runner.ScanRunner(work, work.progress)
+    conn = _connect(job.db_path)
     try:
-        request = search.SearchRequest(
-            c_max_cent=c_max_cent,
-            hitrate_min=hitrate_min,
-            target_wears=wears,
-            include_gold=args.gold,
-        )
-        clients = _clients(conn, now, deps)
-        try:
-            scan = pipeline.run_scan(loaded, tuple(args.collection), request, clients, now)
-        except pipeline.UniverseTooLarge:
-            raise
-        except ValueError as error:
-            raise _UsageError(str(error)) from error
-        view = viewmodel.build(scan, request, now, conn)
-        if args.as_json:
-            _write_json(out, view)
-        else:
-            _write_text(out, view)
+        stored = scanstore.load(conn)
     finally:
         conn.close()
-    return EXIT_OK if view.candidates else EXIT_NO_CANDIDATE
+    if stored is not None:
+        holder.restore(stored)
+    webapp.serve(webapp.AppState(now=clock, runner=holder), args.host, args.port)
+    return EXIT_OK
 
 
 def _nameid(args: argparse.Namespace, *, out: TextIO, now: datetime, deps: Deps) -> int:
     """v7.1 #20: `item_nameid` nachtragen oder zeigen - nur DB, kein Netz (Entscheidung 3)."""
-    conn = _connect(args.db if deps.db_path is None else deps.db_path)
+    conn = _connect(_db_path(args, deps))
     try:
         if args.nameid_command == COMMAND_ADD:
             db.set_item_nameid(
@@ -653,6 +940,8 @@ def main(
         args = _build_parser(_params()).parse_args(list(argv))
         if args.command == COMMAND_SCAN:
             return _scan(args, out=out, err=err, now=moment, deps=settings)
+        if args.command == COMMAND_SERVE:
+            return _serve(args, out=out, err=err, clock=_clock(moment), deps=settings)
         return _nameid(args, out=out, now=moment, deps=settings)
     except _HelpRequest as request:
         out.write(request.text)

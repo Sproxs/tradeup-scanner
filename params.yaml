@@ -95,6 +95,8 @@ price_age_warn_min: 10080     # = 7 d, Handelssperre (b2_trade_protection_days, 
 
 steam_country: DE             # Query-Parameter itemordershistogram, Konfiguration, keine Mechanik
 steam_language: german        # Query-Parameter itemordershistogram, Konfiguration, keine Mechanik
+web_host: 127.0.0.1           # Adresse der Weboberflaeche (cli serve), Konfiguration, keine Mechanik
+web_port: 8765                # Port der Weboberflaeche (cli serve), Konfiguration, keine Mechanik
 
 # Betriebsregel Anhang C: Positionsgroesse je Contract als Anteil der Bankroll.
 # Nur fuer die Warnung in der App; keine Suchlogik.
