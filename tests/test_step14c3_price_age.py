@@ -730,13 +730,24 @@ CANDIDATE_KEYS = {
 
 
 def test_step14c3_json_payload_keeps_exactly_the_fields_of_step13b():
-    """E8: die Stufe steht nicht in der JSON-Ausgabe; deren Felder haelt Schritt 13b fest.
+    """E8: die Stufe steht nicht in der JSON-Ausgabe; deren Felder sind vollstaendig gepinnt.
 
     Das Alter selbst (`price_age_min`) bleibt darin - es steht dort seit 13b. Neu ist allein
     seine Bewertung, und die ist Anzeige, kein Vertragsfeld.
+
+    Seit Schritt 14d1 steht `requests_limit` in der Menge (Freigabe des Teamleiters, Antwort
+    A4): der Nenner des Anfragebudgets (3.4) ist eine Aussage des Scans, kein Anzeigewert. Die
+    Aufzaehlung bleibt vollstaendig und die Zusicherung eine Gleichheit; die Stufe des
+    Preisalters gehoert weiterhin nicht hinein.
     """
     payload = viewmodel.json_payload(_view({1: WARN_MIN}))
-    assert set(payload) == {"candidates", "skipped", "budget_exhausted", "requests_used"}
+    assert set(payload) == {
+        "candidates",
+        "skipped",
+        "budget_exhausted",
+        "requests_used",
+        "requests_limit",
+    }
     entry = payload["candidates"][0]
     assert set(entry) == CANDIDATE_KEYS
     assert entry["price_age_min"] == WARN_MIN

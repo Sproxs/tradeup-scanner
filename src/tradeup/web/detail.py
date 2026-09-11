@@ -127,6 +127,7 @@ from fractions import Fraction
 
 from tradeup import viewmodel
 from tradeup.web.html import (
+    CLASS_CHIP_OFF,
     STYLE_COLUMNS,
     STYLE_HEAD,
     STYLE_LINE,
@@ -224,7 +225,7 @@ def _head(view: viewmodel.ScanView, candidate: viewmodel.CandidateView) -> str:
             "div",
             element(
                 "div",
-                text("a", BACK_LABEL, (("href", CANDIDATES_PATH), ("class", "tag tag-neutral")))
+                text("a", BACK_LABEL, (("href", CANDIDATES_PATH), ("class", CLASS_CHIP_OFF)))
                 + kicker(f"Kandidat {candidate.index} von {view.count_text}"),
                 (("style", STYLE_TAGS),),
             )

@@ -90,6 +90,8 @@ from tradeup.web.html import (
     kicker,
     metric,
     muted,
+    price_age_attrs,
+    price_age_note,
     text,
 )
 from tradeup.web.layout import (
@@ -178,12 +180,20 @@ def _head(view: viewmodel.ScanView, active: str) -> str:
 # --- Eine Zeile (Entwurf: `rowsFor`, Festlegung D) ----------------------------------------------
 
 def _row(candidate: viewmodel.CandidateView) -> str:
-    """Nummer, Ziel-Outcome, Collection und Status, ROI, HitRate, Kosten - als ein Link."""
+    """Nummer, Ziel-Outcome, Collection und Status, ROI, HitRate, Kosten - als ein Link.
+
+    Seit Schritt 14d1 traegt die Zeile auch das Alter der Preisdaten und, wenn das Modell eine
+    Stufe nennt, deren kurzes Wort (v7.1 #24). Die Markierung `data-price-age` sitzt an der
+    Zeile als Ganzem: die Aussage gilt dem Kandidaten, nicht einem Wort in ihm. Ohne Stufe
+    fehlt das Attribut, statt "keine Stufe" zu behaupten - wie `data-active` an einem
+    Schalter, zu dem das Modell nichts sagt.
+    """
     number = element(
         "div",
         text("div", str(candidate.index), (("class", "card-title"),)),
         (("style", STYLE_NUMBER),),
     )
+    level = candidate.price_age_level
     title = element(
         "div",
         text("div", candidate.target_market_hash_name_text)
@@ -191,6 +201,9 @@ def _row(candidate: viewmodel.CandidateView) -> str:
             _SUB_SEPARATOR.join(
                 (candidate.collection, candidate.status, candidate.contract_type)
             )
+        )
+        + price_age_note(
+            candidate.price_age_text, viewmodel.PRICE_AGE_SHORT.get(level)
         ),
         (("style", STYLE_TITLE),),
     )
@@ -205,7 +218,11 @@ def _row(candidate: viewmodel.CandidateView) -> str:
     return element(
         "a",
         number + title + cells,
-        (("href", detail_path(candidate.index)), ("style", STYLE_LINK_ROW)),
+        (
+            ("href", detail_path(candidate.index)),
+            ("style", STYLE_LINK_ROW),
+            *price_age_attrs(level),
+        ),
     )
 
 

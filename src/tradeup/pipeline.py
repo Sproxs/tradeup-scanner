@@ -60,7 +60,7 @@ Signaturen
 
     Clients(steam, listings, budget); .conn = DB-Verbindung der Clients (Umsetzung H)
     BuildResult(universe, outcomes_in_universe, inputs_in_universe, skipped,
-        budget_exhausted, requests_used)
+        budget_exhausted, requests_used, requests_limit=None)
     ScanResult(build, result)
     UniverseTooLarge(ValueError)
     REASON_NO_PRICE / REASON_NO_LISTINGS / REASON_NO_ORDERBOOK / REASON_NO_HISTORY /
@@ -200,6 +200,17 @@ selbst, keine Rarity-Stufe. Ohne `include_gold` entsteht die Stufe nicht.
 22. `skipped` fuehrt die Gold-Stufe mit denselben Gruenden wie die Standard-Stufe; ein
     Pool-Item ohne Preis steht unter `gold_market_hash_name(item, wear)` darin.
 
+Nenner des Anfragebudgets (Schritt 14d1)
+=======================================
+
+`BuildResult.requests_limit` traegt das `limit` des `RequestBudget`, mit dem dieser Scan
+gelaufen ist (3.4: `steam_rate_limit_per_min x scan_interval_min`). Es ist der Nenner zu
+`requests_used` und wird nicht aus params.yaml nachgerechnet: sonst liefen Anzeige und
+Wirklichkeit auseinander, sobald jemand die Parameter zwischen Scan und Anzeige aendert. Der
+Nenner ist das volle Limit und nicht `budget.remaining` - was ein frueherer Scan schon
+ausgegeben hat (v7.1 #21: der Cache traegt das Budget ueber Scans hinweg), zaehlt nicht in
+diesen Lauf.
+
 Offen (Bericht an den Teamleiter)
 =================================
 
@@ -292,6 +303,14 @@ class BuildResult:
     skipped: tuple[tuple[str, str], ...]
     budget_exhausted: bool
     requests_used: int
+    requests_limit: int | None = None
+    """3.4: der Nenner des Anfragebudgets - das `limit` des Budgets, das dieser Scan benutzt hat.
+
+    `None` heisst "unbekannt", und ein Ergebnis, dessen Budget niemand kennt, zeigt den
+    Geviertstrich statt einer geratenen 600 - dieselbe Regel wie ueberall (CLAUDE.md: nie
+    schaetzen). Dass die von Hand gebauten `BuildResult` der Schritte 13b/14a/14b/14c damit
+    unveraendert weiterlaufen, ist die Folge dieser Regel, nicht ihr Zweck.
+    """
 
 
 @dataclass(frozen=True)
@@ -744,6 +763,7 @@ def build_universe(
         skipped=tuple(state.skipped),
         budget_exhausted=exhausted,
         requests_used=before - clients.budget.remaining,
+        requests_limit=clients.budget.limit,
     )
 
 

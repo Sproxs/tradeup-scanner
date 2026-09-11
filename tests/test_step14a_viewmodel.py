@@ -923,9 +923,22 @@ OUTCOME_KEYS = {
 
 
 def test_step14a_json_payload_has_exactly_the_fields_of_step13b(gate):
-    """Entscheidung 4: dieselben Felder wie heute - kein Feld mehr, kein Feld weniger."""
+    """Entscheidung 4: die Felder aus 13b und seit 14d1 der Nenner - vollstaendig aufgezaehlt.
+
+    Die Menge blieb bis Schritt 14c5 die des Schritts 13b. Schritt 14d1 (3.4) nimmt
+    `requests_limit` dazu: das Budget, das der Scan hatte, ist eine Aussage des Scans und kein
+    Anzeigewert - die Zahl, nie ein Text (Freigabe des Teamleiters, Antwort A4 zu 14d1). Die
+    Zusicherung bleibt eine Gleichheit gegen die vollstaendig aufgezaehlte Menge: der Vertrag
+    ist weiter gepinnt, er ist um genau ein Feld gewachsen.
+    """
     payload = viewmodel.json_payload(gate)
-    assert set(payload) == {"candidates", "skipped", "budget_exhausted", "requests_used"}
+    assert set(payload) == {
+        "candidates",
+        "skipped",
+        "budget_exhausted",
+        "requests_used",
+        "requests_limit",
+    }
     entry = payload["candidates"][0]
     assert set(entry) == CANDIDATE_KEYS
     assert set(entry["inputs"][0]) == INPUT_KEYS

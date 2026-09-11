@@ -43,7 +43,7 @@ Zahlen im Modul
 
 Keine. Die Laengen- und Abstandsangaben der Inline-Stile sind der Text des Entwurfs
 (`design/Tradeup Scanner.dc.html`), keine Rechenwerte; wo sie bewusst davon abweichen, steht
-die Abweichung am jeweiligen Wert (siehe `STYLE_BIG` und `STYLE_WARNING`).
+die Abweichung am jeweiligen Wert (siehe `STYLE_BIG`, `STYLE_LINE` und `STYLE_WARNING`).
 
 Beruehrte Annahmen aus Anhang A: keine.
 """
@@ -78,6 +78,18 @@ Der aktive Schalter traegt seine Farbe inline (`STYLE_ACTIVE`) und darum keine T
 CLASS_CHIP_OFF = f"{CLASS_CHIP} tag-neutral"
 """Ein inaktiver Schalter: der neutrale Tonwert des Design-Systems (`.tag-neutral`)."""
 
+PRICE_AGE_ATTR = "data-price-age"
+"""Attribut, an dem die Stufe des Preisalters steht (v7.1 #24, Schritt 14d1)."""
+
+PRICE_AGE_LABEL = "Preisdaten"
+"""Bezeichnung des Alters in einer Zeile (Nutzerfluss 5: "Alter der Preisdaten")."""
+
+_LABEL_SEPARATOR = " "
+"""Zwischen Bezeichnung und Wert steht ein Abstand, kein Doppelpunkt (Entwurf)."""
+
+_NOTE_SEPARATOR = " · "
+"""Trennzeichen des Entwurfs zwischen zwei Angaben einer Zeile (`row.statusLine`)."""
+
 STYLE_MAIN = (
     "max-width:1240px;margin:0 auto;padding:var(--space-6);"
     "display:flex;flex-direction:column;gap:var(--space-4)"
@@ -110,7 +122,14 @@ STYLE_LINE = (
     "display:flex;flex-wrap:wrap;gap:var(--space-3);justify-content:space-between;"
     "align-items:baseline;padding:var(--space-2) 0;border-bottom:1px solid var(--color-divider)"
 )
-"""Eine Zeile "Ausdruck - Wert": Bezeichnung links, Wert rechts (Entwurf: `detail.math`)."""
+"""Eine Zeile "Ausdruck - Wert": Bezeichnung links, Wert rechts (Entwurf: `detail.math`).
+
+Abweichung, bewusst: der Entwurf setzt dort `padding:11px 0` und `gap:16px`; hier stehen die
+Token `var(--space-2)` (8px) und `var(--space-3)` (12px) des Design-Systems - dieselben
+Abstaende wie an den uebrigen Zeilen dieses Moduls. Eine Pixelzahl, die zwischen zwei Token
+faellt, waere die einzige im ganzen Modul und liesse sich beim naechsten Umbau des
+Design-Systems nicht mitziehen.
+"""
 
 STYLE_WARNING = (
     "display:grid;grid-template-columns:22px minmax(0,1fr);gap:var(--space-2);"
@@ -122,7 +141,9 @@ Der Entwurf (`isDetail`, Block `detail.warnings`) hat dort ein Raster und nicht 
 "Ausdruck - Wert": mit `STYLE_LINE` stuende das Ausrufezeichen links und der Text am rechten
 Rand (14c4, P2). Die Spaltenbreite ist der Text des Entwurfs; statt seines `gap:8px` steht
 hier das Token `var(--space-2)` des Design-Systems, das 8px ist - wie an den uebrigen
-Abstaenden dieses Moduls.
+Abstaenden dieses Moduls. Dasselbe gilt fuer den Rand: der Entwurf setzt `padding:9px 0`,
+hier steht `var(--space-2)` (8px) wie in `STYLE_LINE`, damit Warnung und Rechenzeile
+untereinander nicht um ein Pixel gegeneinander versetzt stehen.
 """
 
 STYLE_ACTIVE = "background:var(--color-accent);color:var(--color-bg)"
@@ -208,6 +229,37 @@ def chip_attrs(active: bool | None) -> tuple[tuple[str, str | None], ...]:
 def tag_chip(label: str, active: bool | None) -> str:
     """Ein Schalter der Seitenleiste; `active is None` heisst: das Modell sagt nichts dazu."""
     return text("span", label, chip_attrs(active))
+
+
+def price_age_attrs(level: str | None) -> tuple[tuple[str, str | None], ...]:
+    """Die Stufe des Preisalters am Element (v7.1 #24, Schritt 14d1).
+
+    Der Wert ist die Stufe des Modells (`viewmodel.PRICE_AGE_NOTICE` / `PRICE_AGE_WARN`), kein
+    eigenes Wort dieses Moduls - dieselbe Form wie `data-warning` im Detail. `level is None`
+    heisst: das Modell nennt keine Stufe (unterhalb der ersten Schwelle oder ohne
+    Cache-Eintrag); dann fehlt das Attribut ganz, statt einen Zustand zu behaupten - wie
+    `data-active` bei `tag_chip(..., None)`.
+    """
+    return ((PRICE_AGE_ATTR, level),)
+
+
+def price_age_note(
+    age: str, word: str | None, attrs: Sequence[tuple[str, str | None]] = ()
+) -> str:
+    """"Preisdaten <Alter>" als graue Zeile, mit dem kurzen Wort der Stufe dahinter (#24).
+
+    Ein Wortlaut, ein Ort: Uebersicht und Liste zeigen dieselbe Zeile und schreiben sie darum
+    nicht zweimal. `word is None` heisst, dass das Modell keine Stufe nennt - dann steht dort
+    nur das Alter (das ohne Cache-Eintrag selbst ein Geviertstrich ist), nie ein Ersatzwort.
+    Wo die Markierung sitzt, entscheidet der Bildschirm: in der Liste traegt die Zeile sie als
+    Ganzes, auf der Uebersicht diese Zeile selbst (`attrs`).
+    """
+    body = age if word is None else f"{age}{_NOTE_SEPARATOR}{word}"
+    return text(
+        "div",
+        f"{PRICE_AGE_LABEL}{_LABEL_SEPARATOR}{body}",
+        (("class", "text-muted"), *attrs),
+    )
 
 
 def pair(label: str, value: str) -> str:

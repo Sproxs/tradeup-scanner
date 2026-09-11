@@ -30,14 +30,14 @@ Entscheidungen des Teamleiters, die hier gelten (14b)
 ====================================================
 
 3.  Ohne Ergebnis (`view is None`) rendert die Uebersicht einen leeren Zustand mit Hinweis,
-    keinen Fehler. Das Ausloesen eines Scans kommt in 14d.
+    keinen Fehler. Das Ausloesen eines Scans kommt in 14d2.
 5.  Inhalt nach dem Entwurf: Kopfzeile, Statuszeile (Anfragen je Scan, Budget, Letzter Scan,
     Universum), "§1 - Bester Kandidat", "§2 - Kandidaten" als Tabelle, "§4 - Nicht gescannt
     (3.4)" und die Seitenleiste "Auftrag"/"Filter". Die Seitenleiste ist ein Formular, das
     noch nichts abschickt; der Knopf ist abgeschaltet.
 6.  Nicht in 14b: "§3" (14e), Kandidatenliste und Detail (`web/candidates.py`,
     `web/detail.py`, 14c2), Scan-Ausloesung und
-    Fortschritt (14d), Preisverlauf und Params-Bildschirm (14f). Keine Platzhalter fuer
+    Fortschritt (14d2), Preisverlauf und Params-Bildschirm (14f). Keine Platzhalter fuer
     Dinge, deren Form noch nicht feststeht.
 7.  Die Bankroll-Warnung (Anhang C) wird angezeigt, wenn das Modell sie traegt. Die Schwelle
     rechnet die Weboberflaeche nicht. `ScanView` traegt heute weder Bankroll noch Warnung -
@@ -92,12 +92,33 @@ Geviertstrich, sonst fehlt das Bedienelement:
 *   `roiMinText` (Seitenleiste "ROI_min", "min ..." am ROI des besten Kandidaten) -> 14e.
 *   `statTrakState` ("StatTrak ja/nein" aus Nutzerfluss 1) -> 14e.
 *   `bankrollEuro` und `bankrollWarning` (Anhang C) -> 14e.
-*   Der Nenner des Anfragebudgets ("184 / 600"); das Modell traegt nur `requests_used` -> 14d.
-*   Die Statuskachel "Budget aufgebraucht" bleibt bis dahin unveraendert; 14d ueberarbeitet
-    sie zusammen mit dem Nenner des Anfragebudgets -> 14d.
 *   `collectionOptions` mit Klartextnamen ("The Dust 2 Collection"); angezeigt wird die Id,
     kein geratener Name -> 14e.
 *   `rejected`/"§3 - Von Filter 4 verworfen" -> 14e.
+*   Das "…" der Kacheln waehrend eines laufenden Scans (Entwurf: `s.scanning`) -> 14d2; heute
+    kennt die Seite keinen laufenden Scan, sondern nur ein Ergebnis.
+
+Nachtrag Schritt 14d1 (Nenner und Altersstufe)
+==============================================
+
+Der Nenner des Anfragebudgets steht jetzt da: die Kachel "Anfragen je Scan" zeigt
+`view.requests_budget_text` ("<verbraucht> / <Nenner>", Entwurf "184 / 600"), die Kachel
+heisst wie im Entwurf "Budget" und zeigt den Zustand im Wortlaut des Entwurfs
+(`view.budget_state_text`). Beide Texte kommen fertig aus dem Modell; die Zahl selbst stammt
+aus dem Budget, das der Scan benutzt hat (`BuildResult.requests_limit`) - hier wird nichts
+nachgerechnet und `params.yaml` nicht gelesen (Entscheidung 8). Ist der Nenner unbekannt,
+steht dort der Geviertstrich und keine geratene Zahl.
+
+Dazu die Stufe des Preisalters (v7.1 #24) an zwei Stellen dieses Bildschirms: am besten
+Kandidaten (§1) und je Zeile der Tabelle (§2). Sie steht als `data-price-age` mit der Stufe
+des Modells daran und sichtbar als das kurze Wort dazu (`viewmodel.PRICE_AGE_SHORT`); der
+lange Satz (`PRICE_AGE_MESSAGES`) gehoert in den Warnungsblock des Details und steht hier
+nicht. Unterhalb der ersten Schwelle und ohne Cache-Eintrag erscheint keine Stufe - das
+Attribut fehlt dann ganz, statt "keine Stufe" zu behaupten. In §2 sitzt die Markierung am
+`<tr>` und nicht am Link: die Zeile als Ganzes traegt die Aussage, und ein `<a>` darf keine
+Tabellenzeile umschliessen (Festlegung H). Dieselbe Zeile in der Liste
+(`web/candidates.py`) traegt sie ebenso - ein Bildschirm, der weniger zeigt als der andere,
+waere der unzuverlaessigere von beiden. An Rechnung und Reihenfolge aendert die Stufe nichts.
 
 Zahlen im Modul
 ===============
@@ -115,6 +136,7 @@ from datetime import datetime, timedelta
 
 from tradeup import viewmodel, wear
 from tradeup.web.html import (
+    CLASS_CHIP_OFF,
     OFF,
     ON,
     STYLE_BIG,
@@ -132,6 +154,8 @@ from tradeup.web.html import (
     metric,
     muted,
     pair,
+    price_age_attrs,
+    price_age_note,
     status_cell,
     tag_chip,
     text,
@@ -160,11 +184,16 @@ def _scan_age_text(view: viewmodel.ScanView, now: datetime) -> str:
 
 
 def _status_row(view: viewmodel.ScanView, now: datetime) -> str:
-    """Anfragen je Scan, Budget, Letzter Scan, Universum (3.4)."""
+    """Anfragen je Scan, Budget, Letzter Scan, Universum (3.4).
+
+    Seit 14d1 steht in der ersten Kachel "<verbraucht> / <Nenner>" (Entwurf: "184 / 600") und
+    in der zweiten der Zustand im Wortlaut des Entwurfs ("nicht aufgebraucht"). Beide Texte
+    kommen fertig aus dem Modell (Entscheidung 8): zusammengesetzt wird hier nichts.
+    """
     return element(
         "section",
-        status_cell("Anfragen je Scan", view.requests_used_text)
-        + status_cell("Budget aufgebraucht", view.budget_exhausted_text)
+        status_cell("Anfragen je Scan", view.requests_budget_text)
+        + status_cell("Budget", view.budget_state_text)
         + status_cell(
             "Letzter Scan",
             _scan_age_text(view, now),
@@ -172,6 +201,20 @@ def _status_row(view: viewmodel.ScanView, now: datetime) -> str:
         )
         + status_cell("Universum", view.collection_count_text),
         (("style", STYLE_ROW),),
+    )
+
+
+def _price_age(candidate: viewmodel.CandidateView, marked: bool) -> str:
+    """Das Alter der Preisdaten mit der Stufe (v7.1 #24, Schritt 14d1).
+
+    Das kurze Wort zur Stufe kommt aus dem Modell (`viewmodel.PRICE_AGE_SHORT`), nicht von
+    hier; ohne Stufe gibt es keines. `marked` sagt, ob die Markierung an dieser Zeile selbst
+    sitzt (§1) oder an der Zeile, die sie enthaelt (§2, dort am `<tr>`).
+    """
+    level = candidate.price_age_level
+    attrs = price_age_attrs(level) if marked else ()
+    return price_age_note(
+        candidate.price_age_text, viewmodel.PRICE_AGE_SHORT.get(level), attrs
     )
 
 
@@ -232,8 +275,7 @@ def _best_section(view: viewmodel.ScanView) -> str:
     )
     footer = muted(
         f"T_beschaffung {best.t_days_text} Tage · max_repeats {best.max_repeats_text}"
-        f" · Preisdaten {best.price_age_text}"
-    )
+    ) + _price_age(best, marked=True)
     return element("section", head + hero + metrics + footer, (("class", "card elev-sm"),))
 
 
@@ -246,11 +288,17 @@ def _candidate_row(candidate: viewmodel.CandidateView) -> str:
     Festlegung D): in einer Tabelle darf ein `<a>` keine `<tr>` umschliessen, der Link steht
     darum *in* der Zeile und nicht um sie herum.
     """
-    target = text(
-        "a", candidate.target_market_hash_name_text, (("href", detail_path(candidate.index)),)
-    ) + muted(
-        f"{candidate.collection} · Weg {candidate.way} · {candidate.status}"
-        f" · EV {candidate.ev_text}"
+    target = (
+        text(
+            "a",
+            candidate.target_market_hash_name_text,
+            (("href", detail_path(candidate.index)),),
+        )
+        + muted(
+            f"{candidate.collection} · Weg {candidate.way} · {candidate.status}"
+            f" · EV {candidate.ev_text}"
+        )
+        + _price_age(candidate, marked=False)
     )
     return element(
         "tr",
@@ -259,6 +307,7 @@ def _candidate_row(candidate: viewmodel.CandidateView) -> str:
         + text("td", candidate.roi_text, (("style", STYLE_RIGHT),))
         + text("td", candidate.hitrate_text, (("style", STYLE_RIGHT),))
         + text("td", candidate.c_total_text, (("style", STYLE_RIGHT),)),
+        price_age_attrs(candidate.price_age_level),
     )
 
 
@@ -305,7 +354,7 @@ def _sidebar(view: viewmodel.ScanView) -> str:
             "Scan starten",
             (("class", "btn btn-primary btn-block"), ("type", "button"), ("disabled", "disabled")),
         )
-        + muted("Der Scan wird in Schritt 14d ausgelöst.")
+        + muted("Der Scan wird in Schritt 14d2 ausgelöst.")
     )
     wears = element(
         "div",
@@ -317,7 +366,7 @@ def _sidebar(view: viewmodel.ScanView) -> str:
     collections = element(
         "div",
         "".join(
-            text("span", collection, (("class", "tag tag-neutral"),))
+            text("span", collection, (("class", CLASS_CHIP_OFF),))
             for collection in view.collection_ids
         ),
         (("style", STYLE_TAGS),),

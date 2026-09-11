@@ -941,9 +941,20 @@ def test_step14c4_json_payload_keeps_its_fields_and_its_values():
 
     Der neue Alterstext darf in der JSON-Ausgabe nirgends auftauchen: sie traegt Zahlen, keine
     Anzeige (Entscheidung 4 aus 13b).
+
+    Seit Schritt 14d1 steht `requests_limit` in der Menge (Freigabe des Teamleiters, Antwort
+    A4): der Nenner des Anfragebudgets (3.4) ist eine Aussage des Scans, kein Anzeigewert. Die
+    Aufzaehlung bleibt vollstaendig und die Zusicherung eine Gleichheit; der Alterstext gehoert
+    weiterhin nicht hinein.
     """
     payload = viewmodel.json_payload(_view({1: REPORTED_PRICE_AGE, 2: REPORTED_SCAN_AGE}))
-    assert set(payload) == {"candidates", "skipped", "budget_exhausted", "requests_used"}
+    assert set(payload) == {
+        "candidates",
+        "skipped",
+        "budget_exhausted",
+        "requests_used",
+        "requests_limit",
+    }
     first, second = payload["candidates"]
     assert set(first) == CANDIDATE_KEYS
     assert set(second) == CANDIDATE_KEYS

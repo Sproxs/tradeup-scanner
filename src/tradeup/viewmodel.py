@@ -31,7 +31,7 @@ Umfang von Schritt 14a
 Uebersicht und Kandidaten - alles, was `cli.py` heute schon kennt: `max_repeats`, Alter der
 Preisdaten, `skipped`, `budget_exhausted`, `requests_used`, Inputs und Outcome-Zeilen, dazu
 das Universum aus 3.4 (`collection_ids`, `inputs_in_universe`, `outcomes_in_universe`).
-NICHT dabei (Schritte 14c/14e/14f): Beschaffungs-Zeitleiste, Rechenweg, Warnungen,
+NICHT dabei (Schritte 14c2/14e/14f): Beschaffungs-Zeitleiste, Rechenweg, Warnungen,
 30-Tage-Preisverlauf, verworfene Kandidaten. Fuer diese vier gibt es auch keinen leeren
 Platz im Modell: welche Felder sie brauchen, steht weder im Plan noch in `search`/`pipeline`
 fest, und ein geratenes Feld waere eine Aussage (CLAUDE.md "nie schaetzen").
@@ -58,6 +58,7 @@ Signaturen
     EM_DASH, FLOAT_UNKNOWN, PAPER_TRADING_NOTE: str
     PRICE_AGE_NOTICE, PRICE_AGE_WARN: str - die zwei Stufen des Preisalters (N2)
     PRICE_AGE_MESSAGES: dict[str, str] - je Stufe der Wortlaut mit Platzhalter `{age}`
+    PRICE_AGE_SHORT: dict[str, str] - je Stufe das kurze Wort fuer eine Zeile (N4)
     _params() -> dict: einziger Zugriff des Moduls auf params.yaml.
 
 Entscheidungen des Teamleiters (verbindlich fuer Schritt 14a)
@@ -103,6 +104,24 @@ N3. Schritt 14c5: der Wortlaut zu den beiden Stufen (`PRICE_AGE_MESSAGES`) liegt
     Schritt hier statt privat in `web/detail.py` - die Kommandozeile nennt die Stufe seither
     auch, und derselbe Satz darf nicht zweimal geschrieben stehen. Der Wortlaut selbst hat
     sich beim Umzug nicht geaendert; er gehoert zum Modell wie `PAPER_TRADING_NOTE`.
+N4. Schritt 14d1 (3.4): das Modell traegt den Nenner des Anfragebudgets
+    (`requests_limit`, `requests_limit_text`) und den fertigen Text "<verbraucht> / <Nenner>"
+    (`requests_budget_text`, Schreibweise des Entwurfs "184 / 600"). Die Zahl kommt aus
+    `pipeline.BuildResult` - dem Budget, das der Scan wirklich benutzt hat - und wird hier
+    nicht aus `params.yaml` nachgerechnet: sonst liefen Anzeige und Wirklichkeit auseinander,
+    sobald jemand die Parameter zwischen Scan und Anzeige aendert. Ohne Nenner steht der
+    Geviertstrich; `requests_used_text` bleibt die blosse Zahl, weil die Kommandozeile damit
+    "Anfragen: <n>" schreibt (Schritt 13b).
+    Dazu `budget_state_text` ("aufgebraucht"/"nicht aufgebraucht", Wortlaut des Entwurfs)
+    neben `budget_exhausted_text` ("ja"/"nein", der Vertrag der Kommandozeile aus 13b und der
+    Warnungszeile im Detail): zwei Woerter fuer zwei Leser. Beide Texte entstehen aus
+    demselben `budget_exhausted` und koennen darum nie widersprechen - es sind zwei
+    Schreibweisen einer Aussage, nicht zwei Quellen.
+    Das kurze Wort je Altersstufe (`PRICE_AGE_SHORT`) steht aus demselben Grund hier wie der
+    lange Satz: es ist ein Wortlaut des Modells, und der lange Satz wird aus ihm gebaut.
+    `json_payload` waechst dabei um genau ein Feld (`requests_limit`, die Zahl): der Nenner
+    ist eine Aussage des Scans und gehoert damit in den maschinellen Weg - Entscheidung 4
+    ("feldgleich mit Schritt 13b") bleibt sonst unberuehrt, kein `*_text` wandert hinein.
 
 Festlegungen dieses Moduls (aus dem Test heraus begruendet)
 ==========================================================
@@ -162,6 +181,10 @@ Dazu seit 14c4 die Einteilung der Uhr als `timedelta`: `_MINUTE`, `_HOUR` und `_
 darum nicht in `params.yaml`, so wenig wie die eine Minute, in der das Alter schon bisher
 gemessen wird.
 
+Der Nenner des Anfragebudgets (N4) ist keine Zahl dieses Moduls: keiner der beiden Parameter,
+aus denen 3.4 ihn bildet, wird hier gelesen. Er kommt fertig aus `BuildResult.requests_limit`
+und wird nur geschrieben.
+
 Beruehrte Annahmen aus Anhang A: A1 (Paper-Trading-Hinweis am 5er-Kandidaten). Sonst keine.
 """
 from __future__ import annotations
@@ -189,6 +212,21 @@ PRICE_AGE_NOTICE = "price_age_notice"
 
 PRICE_AGE_WARN = "price_age_warn"
 """#24: ab `price_age_warn_min` - aelter als die Haltefrist, die er bewerten soll."""
+
+PRICE_AGE_SHORT = {
+    PRICE_AGE_NOTICE: "Hinweis",
+    PRICE_AGE_WARN: "Warnung",
+}
+"""Je Stufe ein kurzes Wort (v7.1 #24, Schritt 14d1): der Zusatz an einer Zeile oder Kachel.
+
+Uebersicht und Liste zeigen die Stufe an vielen Zeilen; dort ist fuer den ganzen Satz aus
+`PRICE_AGE_MESSAGES` kein Platz - er gehoert in den Warnungsblock des Details. Kurze und lange
+Fassung duerfen darum nicht auseinanderlaufen: der lange Satz derselben Stufe beginnt mit
+genau diesem Wort. Er wird nicht aus ihm zusammengesetzt, sondern steht als ein Literal da -
+`tests/test_step14c5_cli_preisalter.py` misst den Wortlaut an den Zeichenkettenliteralen des
+Syntaxbaums, damit keine Kopie des Satzes irgendwo sonst entsteht. Dass beide zusammenpassen,
+sichert `tests/test_step14d1_budget.py` zu (`PRICE_AGE_MESSAGES[level].startswith(word)`).
+"""
 
 PRICE_AGE_MESSAGES = {
     PRICE_AGE_NOTICE: (
@@ -266,6 +304,15 @@ _YES = "ja"
 
 _NO = "nein"
 """Anzeige von `budget_exhausted = False` (3.4)."""
+
+_BUDGET_GONE = "aufgebraucht"
+"""Zustand des Budgets im Wortlaut des Entwurfs (`statusCells`, Kachel "Budget")."""
+
+_BUDGET_LEFT = "nicht aufgebraucht"
+"""Der Entwurf woertlich: `{ label: "Budget", value: "nicht aufgebraucht" }` (N4)."""
+
+_BUDGET_SEPARATOR = " / "
+"""Schreibweise des Entwurfs fuer Verbrauch und Nenner: "184 / 600" (3.4, N4)."""
 
 _AGE_NOTE = "alt"
 """Das Wort hinter dem Alter der Preisdaten (Nutzerfluss 5): "12 min alt".
@@ -391,6 +438,15 @@ def _float_text(value: float | None) -> str | None:
 def _price_age_text(minutes: int | None) -> str:
     """Alter der Preisdaten mit dem Wort des Aufrufers; ohne Cache-Eintrag ein Fehlwert."""
     return EM_DASH if minutes is None else f"{age_text(minutes)}{_AGE_SEPARATOR}{_AGE_NOTE}"
+
+
+def _budget_text(used: int, limit: int | None) -> str:
+    """"<verbraucht> / <Nenner>" (3.4, Entwurf "184 / 600"); ohne Nenner der Geviertstrich.
+
+    Der Zaehler bleibt auch dann sichtbar: verbraucht wurde, was verbraucht wurde - unbekannt
+    ist allein, wogegen es zaehlt. Eine eingesetzte 600 waere geschaetzt (CLAUDE.md).
+    """
+    return f"{used}{_BUDGET_SEPARATOR}{dash(limit)}"
 
 
 def _shared_text(listing_ids: Sequence[str]) -> str:
@@ -540,8 +596,12 @@ class ScanView:
     skipped: tuple[SkippedView, ...]
     budget_exhausted: bool
     budget_exhausted_text: str
+    budget_state_text: str
     requests_used: int
     requests_used_text: str
+    requests_limit: int | None
+    requests_limit_text: str
+    requests_budget_text: str
 
 
 # --- Ableitungen, die erst die Anzeige braucht (Entscheidung 5) ---------------------------------
@@ -800,8 +860,14 @@ def build(
         ),
         budget_exhausted=scan.build.budget_exhausted,
         budget_exhausted_text=_YES if scan.build.budget_exhausted else _NO,
+        budget_state_text=_BUDGET_GONE if scan.build.budget_exhausted else _BUDGET_LEFT,
         requests_used=scan.build.requests_used,
         requests_used_text=str(scan.build.requests_used),
+        requests_limit=scan.build.requests_limit,
+        requests_limit_text=dash(scan.build.requests_limit),
+        requests_budget_text=_budget_text(
+            scan.build.requests_used, scan.build.requests_limit
+        ),
     )
 
 
@@ -866,7 +932,13 @@ def _json_candidate(view: CandidateView) -> dict[str, Any]:
 
 
 def json_payload(view: ScanView) -> dict[str, Any]:
-    """Das Dokument von `cli --json` (Entscheidung 4): dieselben Felder wie in Schritt 13b."""
+    """Das Dokument von `cli --json` (Entscheidung 4): die Felder aus Schritt 13b und der Nenner.
+
+    Seit Schritt 14d1 steht `requests_limit` daneben - eine Aussage des Scans (das Budget, das
+    er hatte), keine Anzeige: die Zahl selbst, kein Text. Ein `*_text` kommt hier nie hinein,
+    Formatierung ist Anzeige (Entscheidung 4). Ohne bekannten Nenner steht `null`, nie eine
+    geratene Zahl.
+    """
     return {
         "candidates": [_json_candidate(entry) for entry in view.candidates],
         "skipped": [
@@ -875,4 +947,5 @@ def json_payload(view: ScanView) -> dict[str, Any]:
         ],
         "budget_exhausted": view.budget_exhausted,
         "requests_used": view.requests_used,
+        "requests_limit": view.requests_limit,
     }

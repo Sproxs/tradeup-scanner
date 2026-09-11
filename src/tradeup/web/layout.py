@@ -48,7 +48,15 @@ Beruehrte Annahmen aus Anhang A: keine.
 """
 from __future__ import annotations
 
-from tradeup.web.html import STYLE_MAIN, STYLE_NAV, TRUE, element, text, void
+from tradeup.web.html import (
+    CLASS_CHIP_OFF,
+    STYLE_MAIN,
+    STYLE_NAV,
+    TRUE,
+    element,
+    text,
+    void,
+)
 
 OVERVIEW_PATH = "/"
 """Bildschirm 1 des Entwurfs (Entscheidung 4)."""
@@ -181,7 +189,7 @@ def header(active: str) -> str:
     return element(
         "header",
         text("span", _BRAND, (("class", "nav-brand"),))
-        + text("span", _VERSION, (("class", "tag tag-neutral"),))
+        + text("span", _VERSION, (("class", CLASS_CHIP_OFF),))
         + _tabs(active),
         (("class", "nav"),),
     )

@@ -259,9 +259,9 @@ EMPTY_PARAM_NOTE = "Parameter ohne Wert: "
 """Meldung eines 400 fuer einen Parameter mit leerer Werteliste (`{"sort": []}`).
 
 `parse_query` erzeugt das nicht - dort hat jeder Name mindestens einen Wert, ein Name ohne
-Wert den leeren (`[""]`). Ein Aufrufer, der `route` direkt benutzt, kann es aber bauen; dann ist die Anfrage unbeantwortbar,
-und zwar aus einem anderen Grund als eine mehrdeutige. Sie mit `AMBIGUOUS_PARAM_NOTE`
-("mehrfach angegeben") zu beantworten waere eine falsche Auskunft.
+Wert den leeren (`[""]`). Ein Aufrufer, der `route` direkt benutzt, kann es aber bauen; dann
+ist die Anfrage unbeantwortbar, und zwar aus einem anderen Grund als eine mehrdeutige. Sie
+mit `AMBIGUOUS_PARAM_NOTE` ("mehrfach angegeben") zu beantworten waere eine falsche Auskunft.
 """
 
 

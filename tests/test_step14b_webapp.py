@@ -384,6 +384,26 @@ def _body(response) -> str:
     return response.body.decode("utf-8")
 
 
+def _status_cell(document, label):
+    """Der Wert der Statuskachel mit dieser Bezeichnung (Entwurf: `statusCells`, 14d1).
+
+    Gesucht wird ueber die Struktur - die Kachel hat ein Kind `.card-kicker` mit genau dieser
+    Bezeichnung -, nicht ueber eine Zeichenkette irgendwo auf der Seite.
+    """
+    cells = [
+        element
+        for element in document.elements
+        if any(
+            child.get("class") == "card-kicker" and child.text == label
+            for child in element.children
+        )
+    ]
+    assert len(cells) == 1, label
+    values = [child for child in cells[0].children if child.get("class") == "card-title"]
+    assert len(values) == 1, label
+    return values[0]
+
+
 def _rows(document):
     """Die Zeilen der Kandidatentabelle als Liste von Zellentexten."""
     return [
@@ -570,14 +590,22 @@ def test_step14b_page_is_well_formed_and_self_contained(state):
 
 
 def test_step14b_status_row_shows_requests_budget_last_scan_and_universe(state, view):
-    """Entwurf `statusCells`; die Werte kommen aus dem Modell (Entscheidung 8, Festlegung D)."""
+    """Entwurf `statusCells`; die Werte kommen aus dem Modell (Entscheidung 8, Festlegung D).
+
+    Die Zusicherung zur Kachel "Budget" ist mit Schritt 14d1 schaerfer geworden (Freigabe des
+    Teamleiters, Antwort A3): sie war "irgendwo im Rumpf steht `budget_exhausted_text`" und
+    ist jetzt "der Blatttext der Kachel ist genau `budget_state_text`". Damit bleibt gepinnt,
+    welches Feld die Kachel zeigt - seit 14d1 der Wortlaut des Entwurfs ("nicht aufgebraucht")
+    statt des "ja"/"nein", das der Kommandozeile aus 13b gehoert. Beide Texte entstehen aus
+    demselben `budget_exhausted` und koennen einander nicht widersprechen.
+    """
     document = _parse(webapp.route("/", {}, state))
     text = _body(webapp.route("/", {}, state))
     for label in ("Anfragen je Scan", "Budget", "Letzter Scan", "Universum"):
         assert label in text, label
     assert view.requests_used_text == "11"
     assert "11" in text
-    assert view.budget_exhausted_text in text
+    assert _status_cell(document, "Budget").text == view.budget_state_text
     assert view.collection_count_text == "1 Collections"
     assert view.collection_count_text in text
     assert any("Universum" in element.text for element in document.elements)
