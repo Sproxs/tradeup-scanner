@@ -63,7 +63,7 @@ Signaturen:
     WEAR_PROPERTY_NAME / SEED_PROPERTY_NAME: str
                              Bezeichner des Steam-`AssetPropertySchema` (Entscheidung 4).
     REASON_TRANSPORT_ERROR / REASON_PARSE_ERROR / REASON_NO_GROUP_ID /
-    REASON_NO_PROPERTY_IDS: str
+    REASON_NO_PROPERTY_IDS / REASON_FOREIGN_CURRENCY: str
                              Gruende in `ListingsClient.unavailable`.
     ACTION_DESCRIPTION: str  Query-Action `QueryDescription` (#23, Entscheidung 17); die
                              Aktion `QueryListingsForItem` und der URL-Bau kommen aus
@@ -71,6 +71,7 @@ Signaturen:
                              `query_action_url`).
 
     class ListingPageError(ValueError)
+    class ForeignCurrencyPage(ListingPageError): `.currency` = gelieferte Waehrungs-Id (19c)
     listing_page_url(market_hash_name, start: int, count: int | None = None) -> str
     extract_render_context(html: str) -> dict
     extract_query_data(html: str) -> dict

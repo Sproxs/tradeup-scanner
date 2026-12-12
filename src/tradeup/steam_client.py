@@ -90,7 +90,8 @@ Signaturen:
     ENDPOINT_PRICEOVERVIEW / ENDPOINT_PRICEHISTORY / ENDPOINT_ORDERHISTOGRAM: str
         Endpunktnamen aus 3.1; zugleich die Schluessel von `price_cache_ttl_min` und der
         Tabelle `api_cache`.
-    REASON_NO_NAMEID / REASON_NO_COOKIE / REASON_TRANSPORT_ERROR / REASON_NOT_SUCCESSFUL: str
+    REASON_NO_NAMEID / REASON_NO_COOKIE / REASON_TRANSPORT_ERROR / REASON_NOT_SUCCESSFUL /
+    REASON_FOREIGN_CURRENCY: str
         Gruende in `SteamClient.unavailable`.
 
     market_hash_name(name, wear, is_stattrak, is_souvenir) -> str

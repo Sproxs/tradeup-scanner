@@ -83,7 +83,7 @@ def _steam(conn, query_transport, transport=_failing):
 
 # --- Parse-Funktionen ---------------------------------------------------------------------------
 
-def test_step19c_fixtures_really_differ_only_in_the_currency():
+def test_step19c_currency_swap_really_changed_the_fixtures():
     assert FOREIGN_HISTORY != HISTORY_BODY
     assert FOREIGN_ORDERBOOK != ORDERBOOK_BODY
 
@@ -231,3 +231,21 @@ def test_step19c_run_job_without_err_stays_silent(tmp_path, monkeypatch):
     assert calls == []
     cli._run_job(job, NOW, err=io.StringIO())
     assert len(calls) == 1
+
+
+def test_step19c_serve_run_names_the_foreign_currency(tmp_path):
+    """Der Lauf hinter `serve` (`ScanWork`) gibt seinen `err` weiter: derselbe Hinweis."""
+    args = cli._build_parser(params.load()).parse_args([
+        "scan", "--schema", str(SNAPSHOT), "--db", str(tmp_path / "t.sqlite3"),
+        "--collection", COLLECTION, "--c-max", "12000", "--hitrate-min", "1/2",
+    ])
+    deps = cli.Deps(
+        transport=_failing, query_transport=_PriceQueries(FOREIGN_HISTORY, FOREIGN_ORDERBOOK)
+    )
+    err = io.StringIO()
+    job = cli.build_job(args, err=io.StringIO(), deps=deps)
+    cli.ScanWork(job, _clock, err)()
+    hints = [line for line in err.getvalue().splitlines()
+             if line.startswith("Hinweis (v7.1 #21)")]
+    assert len(hints) == 1
+    assert f"Waehrung {FOREIGN_ID} statt {CURRENCY_ID}" in hints[0]
