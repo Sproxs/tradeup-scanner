@@ -121,6 +121,9 @@ Signaturen:
     QUERY_ACTION_HEADER / QUERY_ACTION_VALUE: str
         Header der Query-Actions (v7.1 #23): "x-valve-request-type: queryAction". Ohne ihn
         antwortet der Beta-Markt nicht; Protokolltext, keine Stellschraube.
+    ACCEPT_HEADER / ACCEPT_VALUE: str
+        "Accept: */*" auf jeder echten Anfrage (Schritt 19a); ohne ihn antwortet Steam auf
+        `QueryPriceHistory` mit 429.
     ACTION_PRICEHISTORY / ACTION_ORDERBOOK / ACTION_LISTINGS: str
         Aktionsnamen aus #23 ("QueryPriceHistory", "Load", "QueryListingsForItem").
     ACTIONS_PATH / ORDERBOOK_PATH: str
@@ -326,6 +329,12 @@ _PAIR_LENGTH = 2
 """Elemente eines Paars (Preis, Menge) in `rgCompact*` - Struktur des Formats (v7.1 #23)."""
 
 _USER_AGENT = "tradeup-scanner (siehe docs/PLAN.md 3.1)"
+
+ACCEPT_HEADER = "Accept"
+ACCEPT_VALUE = "*/*"
+"""Header jeder echten Anfrage (Schritt 19a, Live-Befund 2026-12-12): ohne `Accept` beantwortet
+Steam `QueryPriceHistory` mit HTTP 429, mit `Accept: */*` mit 200 - abwechselnd im Sekundentakt
+gegengeprueft, also keine Drosselung. `urllib` schickt von sich aus keinen `Accept`-Header."""
 
 
 def _params() -> dict[str, Any]:
@@ -1038,7 +1047,7 @@ def urllib_transport(session_cookie: str | None = None) -> Callable[[str], str]:
     """
 
     def fetch(url: str) -> str:
-        headers = {"User-Agent": _USER_AGENT}
+        headers = {"User-Agent": _USER_AGENT, ACCEPT_HEADER: ACCEPT_VALUE}
         if session_cookie is not None:
             headers["Cookie"] = f"steamLoginSecure={session_cookie}"
         request = urllib.request.Request(url, headers=headers)
@@ -1057,7 +1066,11 @@ def urllib_query_transport() -> Callable[[str], str]:
     """
 
     def fetch(url: str) -> str:
-        headers = {"User-Agent": _USER_AGENT, QUERY_ACTION_HEADER: QUERY_ACTION_VALUE}
+        headers = {
+            "User-Agent": _USER_AGENT,
+            ACCEPT_HEADER: ACCEPT_VALUE,
+            QUERY_ACTION_HEADER: QUERY_ACTION_VALUE,
+        }
         request = urllib.request.Request(url, headers=headers)
         with urllib.request.urlopen(request) as response:
             return response.read().decode("utf-8")
