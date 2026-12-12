@@ -250,7 +250,15 @@ REASON_NO_PROPERTY_IDS = "Property-Ids unbekannt (v7.1 #23)"
 _LISTINGS_BASE = "https://steamcommunity.com/market/listings/"
 
 _MARKER = "window.SSR.renderContext=JSON.parse("
-"""Stelle, an der die Seite ihr SSR-JSON als JS-Stringliteral ablegt (#22)."""
+"""Stelle, an der die Seite ihr SSR-JSON als JS-Stringliteral ablegt (#22, Stand 2026-09)."""
+
+_SSR_DATA_MARKER = 'id="valve-ssr-data"'
+"""Stand 2026-12 (Schritt 19b): die Seite legt alles SSR-JSON in einem einzigen
+`<script type="application/json" id="valve-ssr-data">`-Block ab; `renderContext` ist dort ein
+Objekt unter dem gleichnamigen Schluessel, `queryData` darin unveraendert ein JSON-Text."""
+
+_TAG_END = ">"
+_RENDER_CONTEXT_KEY = "renderContext"
 
 _QUERY_DATA_KEY = "queryData"
 _MARKET_QUERY = "market_item_search"
@@ -390,17 +398,30 @@ def parse_description_group(body: str) -> tuple[str, str | None]:
 # --- SSR-JSON aus der Seite (#22) ---------------------------------------------------------------
 
 def extract_render_context(html: str) -> dict[str, Any]:
-    """`window.SSR.renderContext` der Seite als Dict; jeder Fehler ist ein `ListingPageError`.
+    """`renderContext` der Seite als Dict; jeder Fehler ist ein `ListingPageError`.
 
-    Die Seite schreibt das JSON als JS-Stringliteral. `raw_decode` liest genau dieses Literal
-    (JS- und JSON-Stringliteral sind hier deckungsgleich), danach wird der Inhalt mit
-    `parse_float=str` gelesen: Floats bleiben Originaltext (Entscheidung 5).
+    Zwei Formen sind bekannt, beide real aufgezeichnet:
+
+    - Stand 2026-12 (Schritt 19b): ein `<script type="application/json"
+      id="valve-ssr-data">`-Block; `renderContext` ist ein Objekt darin.
+    - Stand 2026-09 (#22): `window.SSR.renderContext=JSON.parse(<JS-Stringliteral>)`.
+      `raw_decode` liest genau dieses Literal (JS- und JSON-Stringliteral sind hier
+      deckungsgleich), danach wird der Inhalt gelesen.
+
+    Gelesen wird immer mit `parse_float=str`: Floats bleiben Originaltext (Entscheidung 5).
+    Traegt die Seite den neuen Block, gilt nur er - ist er kaputt, ist die Seite unbrauchbar,
+    es wird nicht still auf die alte Form ausgewichen.
     """
     try:
         _text(html, "html")
-        begin = html.index(_MARKER) + len(_MARKER)
-        literal, _ = json.JSONDecoder().raw_decode(html, begin)
-        context = json.loads(_text(literal, "renderContext-Literal"), parse_float=str)
+        if _SSR_DATA_MARKER in html:
+            begin = html.index(_TAG_END, html.index(_SSR_DATA_MARKER)) + len(_TAG_END)
+            ssr, _ = json.JSONDecoder(parse_float=str).raw_decode(html, begin)
+            context = ssr[_RENDER_CONTEXT_KEY]
+        else:
+            begin = html.index(_MARKER) + len(_MARKER)
+            literal, _ = json.JSONDecoder().raw_decode(html, begin)
+            context = json.loads(_text(literal, "renderContext-Literal"), parse_float=str)
     except Exception as error:
         raise ListingPageError(f"renderContext nicht lesbar: {error}") from error
     if not isinstance(context, dict):
