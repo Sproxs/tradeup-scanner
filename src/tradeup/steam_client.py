@@ -90,7 +90,8 @@ Signaturen:
     ENDPOINT_PRICEOVERVIEW / ENDPOINT_PRICEHISTORY / ENDPOINT_ORDERHISTOGRAM: str
         Endpunktnamen aus 3.1; zugleich die Schluessel von `price_cache_ttl_min` und der
         Tabelle `api_cache`.
-    REASON_NO_NAMEID / REASON_NO_COOKIE / REASON_TRANSPORT_ERROR / REASON_NOT_SUCCESSFUL: str
+    REASON_NO_NAMEID / REASON_NO_COOKIE / REASON_TRANSPORT_ERROR / REASON_NOT_SUCCESSFUL /
+    REASON_FOREIGN_CURRENCY: str
         Gruende in `SteamClient.unavailable`.
 
     market_hash_name(name, wear, is_stattrak, is_souvenir) -> str
@@ -121,18 +122,23 @@ Signaturen:
     QUERY_ACTION_HEADER / QUERY_ACTION_VALUE: str
         Header der Query-Actions (v7.1 #23): "x-valve-request-type: queryAction". Ohne ihn
         antwortet der Beta-Markt nicht; Protokolltext, keine Stellschraube.
+    ACCEPT_HEADER / ACCEPT_VALUE: str
+        "Accept: */*" auf jeder echten Anfrage (Schritt 19a); ohne ihn antwortet Steam auf
+        `QueryPriceHistory` mit 429.
     ACTION_PRICEHISTORY / ACTION_ORDERBOOK / ACTION_LISTINGS: str
         Aktionsnamen aus #23 ("QueryPriceHistory", "Load", "QueryListingsForItem").
     ACTIONS_PATH / ORDERBOOK_PATH: str
         Pfade aus #23 ("/market/actions", "/market/orderbook").
 
     query_action_url(path, action, args) -> str
+    ForeignCurrencyError(ValueError): `.currency` = gelieferte Waehrungs-Id (Schritt 19c)
     parse_query_response(body) -> Any
     parse_pricehistory_action(body) -> tuple[HistoryPoint, ...] | None
     parse_orderbook_action(body) -> OrderBook | None
 
     SteamClient(conn, transport, now, budget, session_cookie=None, query_transport=None)
         .unavailable: dict[tuple[str, str], str]   # (market_hash_name, endpunkt) -> Grund
+        .foreign_currency: dict[tuple[str, str], int]   # dito -> gelieferte Waehrung (19c)
         .priceoverview(name) / .pricehistory(name) / .orderhistogram(name)
         .price_info(name) -> search.PriceInfo
     urllib_transport(session_cookie=None) -> Callable[[str], str]
@@ -281,6 +287,7 @@ REASON_NO_NAMEID = "keine item_nameid in der DB (v7.1 #20)"
 REASON_NO_COOKIE = "kein Session-Cookie fuer pricehistory (3.1)"
 REASON_TRANSPORT_ERROR = "Transportfehler"
 REASON_NOT_SUCCESSFUL = "Antwort ohne verwertbaren Inhalt"
+REASON_FOREIGN_CURRENCY = "Antwort in fremder Waehrung (v7.1 #21)"
 
 _COMMUNITY_BASE = "https://steamcommunity.com"
 _MARKET_BASE = f"{_COMMUNITY_BASE}/market/"
@@ -326,6 +333,12 @@ _PAIR_LENGTH = 2
 """Elemente eines Paars (Preis, Menge) in `rgCompact*` - Struktur des Formats (v7.1 #23)."""
 
 _USER_AGENT = "tradeup-scanner (siehe docs/PLAN.md 3.1)"
+
+ACCEPT_HEADER = "Accept"
+ACCEPT_VALUE = "*/*"
+"""Header jeder echten Anfrage (Schritt 19a, Live-Befund 2026-12-12): ohne `Accept` beantwortet
+Steam `QueryPriceHistory` mit HTTP 429, mit `Accept: */*` mit 200 - abwechselnd im Sekundentakt
+gegengeprueft, also keine Drosselung. `urllib` schickt von sich aus keinen `Accept`-Header."""
 
 
 def _params() -> dict[str, Any]:
@@ -636,11 +649,28 @@ def parse_query_response(body: str) -> Any:
     return payload["data"]
 
 
+class ForeignCurrencyError(ValueError):
+    """Die Antwort traegt eine andere Waehrungs-Id als `steam_currency_id` (Schritt 19c).
+
+    Unterklasse von `ValueError`, damit Festlegung 24 unveraendert gilt; sie gibt dem Client
+    nur die Moeglichkeit, diesen Fall vom unlesbaren Koerper zu unterscheiden und zu melden.
+    `currency` ist die Id, die Steam geliefert hat - umgerechnet wird nie.
+    """
+
+    def __init__(self, message: str, currency: int) -> None:
+        super().__init__(message)
+        self.currency = currency
+
+
 def _check_currency(data: dict[str, Any], field: str) -> None:
     """Festlegung 24: eine fremde Waehrung ist ein Fehler, keine leere Antwort."""
     currency = data.get(field)
     if currency is True or currency is False:      # ein Flag ist keine Waehrungs-Id
         raise ValueError(f"Antwort ohne lesbare Waehrung: {field}={currency!r}")
+    if isinstance(currency, int) and currency != int(_params()["steam_currency_id"]):
+        raise ForeignCurrencyError(
+            f"Antwort in fremder oder fehlender Waehrung: {field}={currency!r}", currency
+        )
     if currency != int(_params()["steam_currency_id"]):
         raise ValueError(f"Antwort in fremder oder fehlender Waehrung: {field}={currency!r}")
 
@@ -736,9 +766,15 @@ def _parse_priceoverview_successful(body: str) -> PriceOverview | None:
 
 
 def _try_parse(parse: Callable[[str], T | None], body: str) -> T | None:
-    """Antworttext lesen; unlesbar oder erfolglos ist `None` (Festlegung 17)."""
+    """Antworttext lesen; unlesbar oder erfolglos ist `None` (Festlegung 17).
+
+    `ForeignCurrencyError` geht durch (Schritt 19c): der Aufrufer entscheidet, ob er den
+    Fall meldet (`SteamClient._fetch`) oder wie jeden Fehltreffer behandelt (Cache).
+    """
     try:
         return parse(body)
+    except ForeignCurrencyError:
+        raise
     except (ValueError, TypeError, KeyError, IndexError):
         return None
 
@@ -754,7 +790,10 @@ _CACHE_PARSERS: dict[str, tuple[Callable[[str], Any], ...]] = {
 def _parse_cached(endpoint: str, body: str) -> Any:
     """Gecachten Koerper lesen; passt kein Format, ist der Eintrag unbrauchbar (`None`)."""
     for parse in _CACHE_PARSERS[endpoint]:
-        parsed = _try_parse(parse, body)
+        try:
+            parsed = _try_parse(parse, body)
+        except ForeignCurrencyError:     # Cache-Eintrag aus anderer Waehrung: Fehltreffer
+            parsed = None
         if parsed is not None:
             return parsed
     return None
@@ -862,6 +901,7 @@ class SteamClient:
         self.session_cookie = session_cookie
         self._query_transport = query_transport
         self.unavailable: dict[tuple[str, str], str] = {}
+        self.foreign_currency: dict[tuple[str, str], int] = {}
 
     def _current_time(self) -> datetime:
         """Zeit der injizierten Uhr; naiv ist ein ValueError (Festlegung 14)."""
@@ -917,7 +957,13 @@ class SteamClient:
             body = transport(url)
         except Exception:  # noqa: BLE001 - Festlegung 21: jeder Transportfehler ist ein Ausfall
             return None, REASON_TRANSPORT_ERROR
-        parsed = _try_parse(parse, body)
+        try:
+            parsed = _try_parse(parse, body)
+        except ForeignCurrencyError as error:
+            # Schritt 19c: eigens vermerkt, weil der Grund in `unavailable` vom Fallback
+            # ueberschrieben werden kann (Festlegung 25) - die Meldung soll ihn trotzdem kennen.
+            self.foreign_currency[(key, endpoint)] = error.currency
+            return None, REASON_FOREIGN_CURRENCY
         if parsed is None:
             return None, REASON_NOT_SUCCESSFUL
         db.put_cached(self._conn, endpoint, key, now.isoformat(), body)
@@ -1038,7 +1084,7 @@ def urllib_transport(session_cookie: str | None = None) -> Callable[[str], str]:
     """
 
     def fetch(url: str) -> str:
-        headers = {"User-Agent": _USER_AGENT}
+        headers = {"User-Agent": _USER_AGENT, ACCEPT_HEADER: ACCEPT_VALUE}
         if session_cookie is not None:
             headers["Cookie"] = f"steamLoginSecure={session_cookie}"
         request = urllib.request.Request(url, headers=headers)
@@ -1057,7 +1103,11 @@ def urllib_query_transport() -> Callable[[str], str]:
     """
 
     def fetch(url: str) -> str:
-        headers = {"User-Agent": _USER_AGENT, QUERY_ACTION_HEADER: QUERY_ACTION_VALUE}
+        headers = {
+            "User-Agent": _USER_AGENT,
+            ACCEPT_HEADER: ACCEPT_VALUE,
+            QUERY_ACTION_HEADER: QUERY_ACTION_VALUE,
+        }
         request = urllib.request.Request(url, headers=headers)
         with urllib.request.urlopen(request) as response:
             return response.read().decode("utf-8")
