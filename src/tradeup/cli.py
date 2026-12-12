@@ -60,8 +60,8 @@ Signaturen
     build_job(args, *, err, deps) -> ScanJob: der eine Zusammenbau (14d5 E1)
     ScanWork(job, clock, err): `__call__() -> viewmodel.ScanView` ist die Arbeit des Halters,
         `progress() -> runner.ScanProgress | None` seine Fortschrittsquelle
-    _run_job(job, now, *, on_budget=None, on_view=None) -> viewmodel.ScanView: ein Lauf mit
-        seiner eigenen Verbindung
+    _run_job(job, now, *, on_budget=None, on_view=None, err=None) -> viewmodel.ScanView: ein
+        Lauf mit seiner eigenen Verbindung; mit `err` meldet er fremde Waehrung (19c)
     _serve(args, *, out, err, clock, deps) -> int: der Einstiegspunkt der Weboberflaeche
     _console_main() -> int: Einstieg des Prozesses (`python -m tradeup.cli`, Skript
         `tradeup` aus pyproject `[project.scripts]`); verdrahtet nur `sys.argv`,
@@ -506,6 +506,26 @@ def _warn_bankroll(bankroll: int | None, c_max_cent: int, p: dict[str, Any], err
         )
 
 
+def _warn_foreign_currency(clients: pipeline.Clients, err: TextIO) -> None:
+    """Schritt 19c: Antworten in fremder Waehrung melden statt sie stumm zu verwerfen.
+
+    Ohne Login waehlt Steam die Waehrung nach dem Land der IP-Adresse; aus einer Umgebung im
+    Ausland kommt dann alles z. B. in USD. Die Clients verwerfen solche Antworten (Festlegung 24
+    bzw. Entscheidung 7) - umgerechnet wird nie, das waere geraten. Die Anzeige sagte bisher
+    nur "kein Preis"/"kein Orderbuch"; dieser Hinweis nennt den eigentlichen Grund.
+    """
+    seen = {**clients.steam.foreign_currency, **clients.listings.foreign_currency}
+    if not seen:
+        return
+    received = ", ".join(str(currency) for currency in sorted(set(seen.values())))
+    expected = int(_params()["steam_currency_id"])
+    err.write(
+        f"Hinweis (v7.1 #21): Steam hat {len(seen)} Antwort(en) in Waehrung {received} statt "
+        f"{expected} (steam_currency_id) geliefert - verworfen, umgerechnet wird nichts. "
+        "Ohne Login waehlt Steam die Waehrung nach dem Land der IP-Adresse.\n"
+    )
+
+
 # --- Dateien oeffnen (Pfade sind Eingaben, also Nutzerfehler) -----------------------------------
 
 def _load_schema(path: str) -> schema_pkg.Schema:
@@ -640,6 +660,7 @@ def _run_job(
     *,
     on_budget: Callable[[steam_client.RequestBudget], None] | None = None,
     on_view: Callable[[sqlite3.Connection, viewmodel.ScanView], None] | None = None,
+    err: TextIO | None = None,
 ) -> viewmodel.ScanView:
     """Nutzerfluss 2-5: ein Lauf des Auftrags, mit seiner eigenen Verbindung (14d5 E4).
 
@@ -648,7 +669,8 @@ def _run_job(
     entsteht in `_clients` und damit je Lauf frisch (3.4: das Budget gilt je Scan) -
     `on_budget` reicht es weiter, solange der Lauf noch unterwegs ist, damit ein Zuschauer den
     Fortschritt dieses Laufs sehen kann. `on_view` bekommt das fertige Modell, **bevor** die
-    Verbindung zugeht: wer es ablegen will, braucht sie dafuer.
+    Verbindung zugeht: wer es ablegen will, braucht sie dafuer. Mit `err` geht der Hinweis
+    auf Antworten in fremder Waehrung dorthin (19c); ohne `err` bleibt der Lauf stumm wie vorher.
     """
     conn = _connect(job.db_path)
     try:
@@ -661,6 +683,8 @@ def _run_job(
             raise
         except ValueError as error:
             raise _UsageError(str(error)) from error
+        if err is not None:
+            _warn_foreign_currency(clients, err)
         view = viewmodel.build(scan, job.request, now, conn)
         if on_view is not None:
             on_view(conn, view)
@@ -696,7 +720,11 @@ class ScanWork:
         self._set_budget(None)
         try:
             return _run_job(
-                self._job, self._clock(), on_budget=self._set_budget, on_view=self._store
+                self._job,
+                self._clock(),
+                on_budget=self._set_budget,
+                on_view=self._store,
+                err=self._err,
             )
         finally:
             self._set_budget(None)
@@ -854,7 +882,7 @@ def _write_json(out: TextIO, view: viewmodel.ScanView) -> None:
 
 def _scan(args: argparse.Namespace, *, out: TextIO, err: TextIO, now: datetime, deps: Deps) -> int:
     """Nutzerfluss 1-5: Eingaben pruefen (E1), Universum scannen (13a), Ergebnis anzeigen."""
-    view = _run_job(_job(args, err=err, deps=deps), now)
+    view = _run_job(_job(args, err=err, deps=deps), now, err=err)
     if args.as_json:
         _write_json(out, view)
     else:

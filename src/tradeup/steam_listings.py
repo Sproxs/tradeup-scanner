@@ -92,6 +92,7 @@ Signaturen:
         ListingsClient(conn, transport, now, budget, query_transport=None)
         .conn: sqlite3.Connection                   # die injizierte Verbindung (1.3)
         .unavailable: dict[tuple[str, str], str]    # (market_hash_name, endpunkt) -> Grund
+        .foreign_currency: dict[tuple[str, str], int]    # dito -> gelieferte Waehrung (19c)
         .fetch_page(market_hash_name, start=0, count=None) -> ListingPage | None
         .iter_listings(market_hash_name, max_pages, count=None) -> Iterator[MarketListing]
         .group_id(market_hash_name) -> str | None              # DB oder QueryDescription
@@ -246,6 +247,7 @@ REASON_TRANSPORT_ERROR = "Transportfehler"
 REASON_PARSE_ERROR = "Listing-Seite nicht lesbar (v7.1 #22)"
 REASON_NO_GROUP_ID = "Gruppen-ID unbekannt (v7.1 #23)"
 REASON_NO_PROPERTY_IDS = "Property-Ids unbekannt (v7.1 #23)"
+REASON_FOREIGN_CURRENCY = "Listings in fremder Waehrung (v7.1 #21)"
 
 _LISTINGS_BASE = "https://steamcommunity.com/market/listings/"
 
@@ -279,6 +281,18 @@ def _params() -> dict[str, Any]:
 
 class ListingPageError(ValueError):
     """Die Listing-Seite ist unbrauchbar (#22): kein Listing der Seite ist Kandidat."""
+
+
+class ForeignCurrencyPage(ListingPageError):
+    """Ein Listing traegt eine andere Waehrungs-Id als `steam_currency_id` (Schritt 19c).
+
+    Die Seite bleibt unbrauchbar wie bisher (Entscheidung 7); die Unterklasse laesst den
+    Client nur diesen Fall erkennen und melden. `currency` ist die gelieferte Id.
+    """
+
+    def __init__(self, message: str, currency: int) -> None:
+        super().__init__(message)
+        self.currency = currency
 
 
 def _text(value: Any, name: str) -> str:
@@ -614,7 +628,7 @@ def _parse_listing(raw: dict[str, Any], ids: PropertyIds) -> MarketListing:
         raise ListingPageError(f"Listing nicht lesbar: {error}") from error
     expected = int(_params()["steam_currency_id"])
     if currency != expected:
-        raise ListingPageError(f"fremde Waehrung {currency}, erwartet {expected}")
+        raise ForeignCurrencyPage(f"fremde Waehrung {currency}, erwartet {expected}", currency)
     return MarketListing(
         listing_id=listing_id,
         asset_id=asset_id,
@@ -750,6 +764,7 @@ class ListingsClient:
         self._budget = budget
         self._query_transport = query_transport
         self.unavailable: dict[tuple[str, str], str] = {}
+        self.foreign_currency: dict[tuple[str, str], int] = {}
 
     @property
     def conn(self) -> sqlite3.Connection:
@@ -825,7 +840,15 @@ class ListingsClient:
         except Exception:  # noqa: BLE001 - jeder Transportfehler ist ein Ausfall (3.4)
             self._mark(market_hash_name, REASON_TRANSPORT_ERROR)
             return None
-        parsed = _read_or_none(read, body)
+        try:
+            parsed = read(body)
+        except ForeignCurrencyPage as error:
+            # Schritt 19c: eigens vermerkt, damit der Scan den Grund melden kann.
+            self.foreign_currency[(market_hash_name, ENDPOINT_LISTINGS)] = error.currency
+            self._mark(market_hash_name, REASON_FOREIGN_CURRENCY)
+            return None
+        except ListingPageError:
+            parsed = None
         if parsed is None:
             self._mark(market_hash_name, REASON_PARSE_ERROR)
             return None
